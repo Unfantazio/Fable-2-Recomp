@@ -15,7 +15,9 @@
 - P1 — Crashes, hangs, saves and story progression
 - P2 — Frame pacing and sustained 60 FPS
   - [x] Record battery throttling and validate the 1440p/60 profile.
-  - [ ] Repeat the snowy street scene on AC power and capture guest and displayed frame times.
+  - [x] Measure guest timing and GPU limits on AC in snowy Bowerstone.
+  - [ ] Repeat with warm caches and trace stalls separately from thermal slowdown.
+  - [ ] Capture displayed frame times for comparison with the guest loop.
   - [ ] Verify the scaled resolve during gameplay before claiming native 1440p.
 - P3 — Native 1440p rendering, UI and aspect ratios
 - P4 — Controls, localization and DLC compatibility

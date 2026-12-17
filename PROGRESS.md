@@ -51,3 +51,27 @@ Reproduce with Python from the checkout using the saved per-frame log:
 The tool accepts inclusive frame numbers for 1.6.1 only. Current source
 uses a different windowed format. Pytest passed 753 tests with 3 skips
 and 15 expected failures. No game binary changes or native build.
+
+## AC gameplay sample (2026-12-17)
+
+Release 1.6.1 ran in a separate local folder with copied saves. The user
+entered snowy Bowerstone. The profile hashes matched the main install.
+The NVIDIA overlay showed 58 FPS and a 30 FPS 1% low at one point.
+The table estimates guest loop timing from the per-frame log.
+
+| Frames | Seconds | FPS | 1% low | Mean ms | Worst ms | Over 50 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 6323–8312 | 35.91 | 55.42 | 35.91 | 18.05 | 49.75 | 0 |
+| 8744–10277 | 31.88 | 48.12 | 7.40 | 20.78 | 666.67 | 5 |
+| 9518–10277 (after stalls) | 15.76 | 48.22 | 33.35 | 20.74 | 36.90 | 0 |
+
+Mean GPU clocks fell from 1409 to 1298 MHz. NVIDIA reported software
+thermal slowdown in 31 of 32 warmed samples, peaking at 87.12 C.
+GPU use fell to 10% and 9% near frames 9485 and 9517. No matching game
+error identified the cause. The five stalls need separate investigation.
+Actual display intervals and gameplay resolve dimensions remain unverified.
+
+Backed up the installed local D3D12 caches and copied the expanded test
+caches after checking binary hashes and exact cache prefixes. Verified
+both copies by SHA-256. No cache files are tracked. Test a repeat traversal
+before attributing any improvement to cache reuse. Five analyzer tests passed.
