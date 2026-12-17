@@ -178,7 +178,9 @@ in-game speedup or equivalent image quality across a full frame.
 Built the release executable and baseline runtime from `fc567cd`. Rebuilt
 `rexgpu-xenos` with the optional HDR conversion overlay and restored the
 SDK sources. Both replacement shader blobs were present only in the
-candidate DLL. This does not establish which dispatches executed in game.
+candidate DLL. **Correction from the GPU trace below:** the SDK bypassed
+both direct conversion shaders at 2x. The table compares two binaries
+running the same scaled resolve path.
 The Python suite passed on rerun (754 passed, 3 skipped, 15 expected
 failures) after a transient scenario test failure.
 
@@ -205,3 +207,88 @@ attributing that difference to the shader. No gameplay gain demonstrated.
 All runs exceeded the 16.67 ms budget at least once. These short samples
 cannot rule out intermittent stalls. Image parity and gameplay regressions
 remain untested. Restored the stock test DLL and verified its hash.
+
+## D3D12 queue and presentation audit (2026-12-18)
+
+Compared with upstream `5162170` and its SDK `bc85af4`. No fork changes
+to the default launcher, renderer or SDK pin. In the SDK's
+`src/graphics/d3d12/render_target_cache.cpp`, the direct HDR/depth path
+requires `!draw_resolution_scaled`. At scale 2, the enabled cvar does not
+override this check. The local timestamp probes recorded no direct
+conversion calls. The earlier synthetic speedup cannot help this path.
+
+Instrumented a local release build using D3D12 timestamp queries on the
+direct queue. Read results after submission fence completion. Sampled one
+frame in ten, reserving every 60th frame for separate shader grouping.
+Grouped draws by RT0 format and scaled scissor extent. Formats 3 and 12
+cover the two guest 7e3 variants. Group boundaries can include state
+changes, barriers and target transfers. A gap between command lists may
+include other queue work or waiting for the CPU. These measurements do
+not isolate individual shader execution times.
+
+The initial coarse trace included a submission gap in the color copy
+interval. Subsequent runs separated copy completion, submission boundaries
+and direct conversion. All used a copied save, AC power, warm-up, scripted
+movement and camera turns, 60/60 limits and the same 2x render profile.
+The installed release and this source build use different SDK revisions.
+
+### Stock presentation with detailed probes
+
+The last 2,200 guest frame numbers, excluding the final sample and shader
+breakdowns, yielded 182 sampled frames. Median measured queue span was
+15.54 ms. The rows below are independent percentiles in milliseconds.
+
+| Queue interval | Median | p95 |
+| --- | ---: | ---: |
+| HDR draws, 2240x1152 | 2.337 | 2.490 |
+| HDR draws, 2240x288 | 1.012 | 1.663 |
+| HDR draws, 2240x1440 | 0.705 | 0.872 |
+| Other HDR draw regions | 0.736 | 1.061 |
+| Color copies with HDR RT0 | 0.563 | 0.585 |
+| Depth copies with HDR RT0 | 0.254 | 0.259 |
+| All other draw regions combined | 6.854 | 7.505 |
+| All other copies combined | 1.225 | 1.277 |
+| Copy end to next marker | 1.336 | 1.385 |
+| Submission boundaries | 0.118 | 0.260 |
+| Submission setup | 0.001 | 0.003 |
+| Guest swap | 0.245 | 0.250 |
+
+The larger tile was the most expensive HDR group. The non-HDR draw
+aggregate contains several passes. Separate depth work, target transfers
+and clears from those draws before changing them. The guest swap excludes
+the UI queue work and scanout.
+
+### Frame delivery
+
+The stock D3D12 presenter in both SDK revisions permits tearing when
+supported even with the software vsync gate enabled. Tested the existing
+`d3d12_allow_variable_refresh_rate_and_tearing` switch and two local
+presenter experiments. DXGI frame statistics were available without
+elevating the process. PresentMon could not start its ETW session.
+
+Guest rates average nine five-second windows. DXGI rates use the change in
+PresentCount across 45 seconds ending 2.5 seconds before the last sample.
+The p99 column measures intervals between CPU timestamps just after
+Present returned. It cannot establish physical scanout times, unique game
+frames, input latency or absence of visible tearing.
+
+| Presenter | Guest/s | DXGI/s | p99 ms | Mean GPU MHz |
+| --- | ---: | ---: | ---: | ---: |
+| Stock, coarse probes | 59.77 | 55.87 | 32.57 | 1253 |
+| Sync interval 1 | 58.37 | 55.65 | 33.11 | 1102 |
+| Sync interval 1, early host gate, no duplicate vsync gate | 58.74 | 55.49 | 33.11 | 1116 |
+| Stock, detailed probes | 57.44 | 57.14 | 32.25 | 1075 |
+| Stock, detailed probes, tearing and VRR disabled | 57.61 | 56.62 | 32.82 | 1074 |
+
+The last pair both reported thermal slowdown in all 49 samples at
+approximately 86.6 C. Worst guest intervals were 36.8 and 39.5 ms.
+Neither warm window contained a guest interval over 50 ms. Startup and
+loading did have stalls. None of the trials established a speedup or
+sustained 60 displayed FPS. Reverted both custom presenter experiments.
+
+With the existing option set to false, Present flags changed from 516
+to 4 (RESTART only), removing ALLOW_TEARING. Also verified that a copy
+of release 1.6.1 with matching executable and DLL hashes read the option,
+vsync, scale and host cap. Applied only this reversible configuration
+change locally for the tearing request. It also disables swap-chain VRR.
+Physical tearing, visual parity and longer gameplay still need verification.

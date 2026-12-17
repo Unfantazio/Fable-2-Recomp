@@ -18,8 +18,11 @@
   - Baseline observations and trials are recorded in PROGRESS.md.
   - [ ] Verify sustained 60 displayed FPS on AC after warm-up with camera movement.
   - [ ] Reproduce and trace the stalls above 100 ms and check for shorter hitches.
-  - [ ] Compare the HDR candidate against stock under matched power and clocks, with repeat runs and image checks.
-  - [ ] Obtain GPU timestamp measurements for both HDR tiles and resolve operations.
+  - The direct HDR shader trial is inapplicable at 2x. The SDK requires unscaled rendering for that path.
+  - [x] Record queue timestamps for both HDR tiles and copy regions, separating submission gaps.
+  - [ ] Split target transfers and clears from draw timing, especially depth-only work and the larger HDR tile.
+  - [ ] Verify which scaled resolve dispatches dominate and compare any changes with stock images at matched clocks.
+  - [ ] Check physical tearing and pacing on the laptop display with and without swap-chain VRR.
   - [ ] Capture displayed frame times for comparison with the guest loop.
 - P3 — Internal resolution, UI and aspect ratios
   - Upstream already supports 2560x1440 output. The observed 1120x720 scene scales to 2240x1440 at 2x. MSAA is independent.
