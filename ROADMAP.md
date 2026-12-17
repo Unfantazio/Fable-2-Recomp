@@ -17,7 +17,8 @@
   - [x] Record battery throttling and validate the 1440p/60 profile.
   - [x] Measure guest timing and GPU limits on AC in snowy Bowerstone.
   - [x] Replay with warm caches and record thermal slowdown and long frames.
-  - [ ] Profile GPU work at sustained clocks and trace any recurring stalls over 100 ms.
+  - [x] Compare scissor extent estimation and submission timing under thermal load.
+  - [ ] Profile GPU passes at sustained clocks and trace any recurring stalls over 100 ms.
   - [ ] Capture displayed frame times for comparison with the guest loop.
   - [ ] Verify the scaled resolve during gameplay before claiming native 1440p.
 - P3 — Native 1440p rendering, UI and aspect ratios

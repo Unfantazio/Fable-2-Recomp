@@ -89,3 +89,27 @@ differed from the earlier run, so cache causality remains unproven.
 With guest limit 60, short host 60/0/60 samples averaged 50.69/47.94/45.44
 FPS. GPU clocks fell to 1050 MHz. No clear win. Restored host 60 and
 closed the test instance. No changes to the installed profile.
+
+## D3D12 warmed comparison (2026-12-17)
+
+Release 1.6.1 on AC, copied slot, warm cache, 2x and 60/60. After moving
+and turning the camera, alternated live console settings without restarting.
+A is stock, S enables execute_unclipped_draw_vs_on_cpu_with_scissor,
+B disables d3d12_submit_on_primary_buffer_end. Each changes one flag.
+
+| Mode | Guest frames | Mean MHz | FPS | 1% low | Worst ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| A | 4298–4864 | 1437 | 56.62 | 35.55 | 50.25 |
+| S | 4918–5461 | 1397 | 54.54 | 44.40 | 25.58 |
+| B | 5499–5860 | 1457 | 36.26 | 31.69 | 33.22 |
+| A | 5903–6432 | 1239 | 52.99 | 40.07 | 27.17 |
+| B | 6474–6889 | 1338 | 41.78 | 36.43 | 28.41 |
+| S | 6936–7450 | 1172 | 51.96 | 44.60 | 22.94 |
+| A | 7501–7993 | 1094 | 49.32 | 39.43 | 27.10 |
+
+The second S endpoint was unreadable live. Used a 9.91 s subrange from
+the completed log. Across all 75.56 s including switches, two intervals
+exceeded 50 ms, worst 51.02 ms. Thermal slowdown was active in all ten
+samples of each of the last five windows. S had better lows but no clear
+mean gain at comparable clocks. B regressed. Restored stock values and
+verified matching profile hashes. Five analyzer tests passed.
