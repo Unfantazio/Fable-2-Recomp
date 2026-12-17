@@ -7,24 +7,23 @@
 - [x] Run Python tests and check version constants and manifest names.
 - [x] Verify the 1.6.1 Windows archive and launch via desktop shortcut.
 - [x] Confirm GOTY detection and user-reported gameplay on Windows 1.6.1.
-- [ ] Install missing build tools, build from source and run native and launcher tests.
+- [x] Build the Windows release executable and runtime from source.
+- [ ] Run native and launcher tests.
 - [ ] Compare source build startup with the packaged release.
 
 ## Later priorities
 
 - P1 — Crashes, hangs, saves and story progression
 - P2 — Frame pacing and sustained 60 FPS
-  - [x] Record battery throttling and validate the 1440p/60 profile.
-  - [x] Measure guest timing and GPU limits on AC in snowy Bowerstone.
-  - [x] Replay with warm caches and record thermal slowdown and long frames.
-  - [x] Compare scissor extent estimation and submission timing under thermal load.
-  - [x] Count D3D12 draws by target and test the index cache threshold.
-  - [x] Validate the experimental HDR conversion with synthetic GPU inputs.
-  - [ ] Build and compare the HDR candidate in gameplay.
+  - Baseline observations and trials are recorded in PROGRESS.md.
+  - [ ] Verify sustained 60 displayed FPS on AC after warm-up with camera movement.
+  - [ ] Reproduce and trace the stalls above 100 ms and check for shorter hitches.
+  - [ ] Compare the HDR candidate against stock under matched power and clocks, with repeat runs and image checks.
   - [ ] Obtain GPU timestamp measurements for both HDR tiles and resolve operations.
   - [ ] Capture displayed frame times for comparison with the guest loop.
-  - [x] Identify the 2240x1440 main scene at 2x with 2560x1440 output.
-  - [ ] Trace the final resolve and assess full-width rendering.
-- P3 — Native 1440p rendering, UI and aspect ratios
+- P3 — Internal resolution, UI and aspect ratios
+  - Upstream already supports 2560x1440 output. The observed 1120x720 scene scales to 2240x1440 at 2x. MSAA is independent.
+  - [ ] Trace the final resolve and check upstream paths for an internal 2560x1440 scene before proposing changes.
+  - [ ] Verify scene dimensions, projection, UI, animation, physics, cutscenes and scripts before claiming native 2560x1440 at 60 FPS.
 - P4 — Controls, localization and DLC compatibility
 - P5 — Graphics options, compatibility and releases

@@ -1,4 +1,29 @@
-# Checkout verification
+# Development record
+
+## Attribution audit (2026-12-18)
+
+Compared all nine fork commits through `fc567cd` with himdo/Fable-2-Recomp
+at `5162170`. `git diff 5162170 fc567cd -- launcher src thirdparty` is empty.
+The fork added measurement tools, tests, documentation, ignore rules and an
+optional HDR shader experiment. It did not add resolution modes or change
+the default renderer. The earlier description of 2x as native 2560x1440
+was incorrect. The roadmap's profile check only verified configuration.
+
+| Quantity | Evidence for the observed widescreen path |
+| --- | --- |
+| Guest render size | `src/core/hotfunc/render/InitRenderSettings_8238DE58.cpp` and the source build log report 1120x720. |
+| Internal scaling | Existing `resolution_scale=2` gives 2240x1440 for the main scene, consistent with the two captured 1.6.1 scissor regions below. |
+| MSAA | The captured targets use two samples per pixel. Sample count does not increase the scene width. |
+| Output | Both tag `1.6.1` and `5162170` map the 1440p preset to 2560x1440 in `launcher/Fable2.Launcher/GraphicsSettings.cs`. The source build logged a 2560x1440 window. |
+
+`src/core/fable2_fit_window.h` describes the anamorphic buffer and presentation.
+This evidence applies to the measured path. Other paths and the final resolve
+need separate verification. Sustained displayed 60 FPS remains unverified.
+
+Commit `1dd93eb` emptied the roadmap. Commit `673dc52` restored it but
+dropped the explicit investigation of stalls above 100 ms. That item is open again.
+
+## Checkout verification (2026-12-17)
 
 On 2026-12-17, all 23 recursive submodules matched the revisions pinned by
 upstream commit `5162170370008b38fc88c6dd71af532548e1476e`. Git reported a clean
@@ -15,14 +40,14 @@ outside the checkout. The ZIP matched the GitHub SHA-256 digest
 `b7d573bbfae5ca6d547f694b37573d2fc50424cf9432bffe6ef7dae202ca6ebc`.
 The desktop shortcut opened a responsive launcher with the install directory
 as its working directory. No GOTY ISO or extracted default.xex was found.
-Game startup, saves and performance remain untested.
+Game startup, saves and performance were untested at this stage.
 
 At upstream 5162170 with Python 3.12.16 and tests/requirements.txt, pytest
 reported 748 passed, 3 skipped and 15 expected failures. Version constants
 and manifest names passed validation. Set PYTHONUTF8=1 for the manifest
 check on Windows when Git returns a UTF-8 path containing Cyrillic.
 
-Native build and native tests remain pending. CMake, Ninja, LLVM 22+,
+Native build and native tests were pending at this stage. CMake, Ninja, LLVM 22+,
 Visual Studio Build Tools and Windows SDK were not detected in the usual
 locations or on PATH. The launcher tests require the .NET 8 SDK.
 
@@ -31,8 +56,9 @@ locations or on PATH. The launcher tests require the .NET 8 SDK.
 The user reached gameplay on GOTY USA/Europe. Their overlay showed 15 FPS,
 99% GPU utilization, 210 MHz and 28 W. The saved profile requested 3840x2160,
 3x rendering and unlimited guest and host rates on a 2560x1440 display.
-Backed up both local profiles and verified matching 2560x1440, 2x, 60/60
-settings. Kept VSync, GPU frame sync and texture filtering unchanged.
+Backed up both local profiles and verified matching 2560x1440 output,
+2x render scale and 60/60 guest and host limits. Kept VSync, GPU frame
+sync and texture filtering unchanged.
 
 The release started on the RTX 3070 Ti Laptop GPU. On battery, NVIDIA reported
 a 30 W limit under load, active software power and thermal limits and samples
@@ -144,5 +170,38 @@ The candidate matched all 65,536 binary16 inputs on AMD and NVIDIA.
 On the RTX 3070 Ti Laptop GPU the synthetic 2240x1440 two-sample
 dispatch took about 0.082 ms versus 0.177 ms for the SDK shader.
 The 1.6.1 game booted, but its runtime lacks resolve_direct_hdr_depth.
-The candidate has no in-game performance result. Its optional SDK build
-overlay was checked and restored. A full build requires the Windows toolchain.
+These synthetic timings cover one dispatch. They do not establish an
+in-game speedup or equivalent image quality across a full frame.
+
+## Windows source build and HDR trial (2026-12-18)
+
+Built the release executable and baseline runtime from `fc567cd`. Rebuilt
+`rexgpu-xenos` with the optional HDR conversion overlay and restored the
+SDK sources. Both replacement shader blobs were present only in the
+candidate DLL. This does not establish which dispatches executed in game.
+The Python suite passed on rerun (754 passed, 3 skipped, 15 expected
+failures) after a transient scenario test failure.
+
+On AC, loaded the same copied slot with the same executable, requested
+movement and camera turns, then waited 42 seconds before sampling. The
+console reported scale 2, MSAA enabled, direct HDR depth enabled and
+direct-to-texture mode 2 in both builds. Excluded a run that switched
+from battery to AC. No changes were made to the installed game.
+
+Each row summarizes nine complete five-second windows after warm-up.
+Rate is the mean of the logged main-loop rates. Worst and hitch counts
+cover the same windows. GPU means use 49 samples around each interval.
+The meter in `src/diagnostics/fps_meter.h` does not track displayed frames.
+
+| Runtime | Rate/s | Worst ms | Over 50 ms | GPU MHz | GPU W | Thermal slowdown samples |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stock, Dec 17 | 60.00 | 37.7 | 0 | 1463 | 111.88 | 22/49 |
+| Stock, Dec 18 | 59.84 | 36.5 | 0 | 1219 | 97.38 | 49/49 |
+| HDR, Dec 18 | 59.14 | 37.5 | 0 | 1111 | 93.01 | 49/49 |
+
+The HDR run averaged 0.70 fewer iterations per second than the same-day
+baseline at a lower GPU clock. Thermal limits and the 60 cap prevent
+attributing that difference to the shader. No gameplay gain demonstrated.
+All runs exceeded the 16.67 ms budget at least once. These short samples
+cannot rule out intermittent stalls. Image parity and gameplay regressions
+remain untested. Restored the stock test DLL and verified its hash.
