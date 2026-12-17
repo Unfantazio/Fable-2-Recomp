@@ -137,3 +137,12 @@ Five consecutive test windows returned 54.28, 53.15, 54.55, 53.26 and
 including transitions averaged 53.53 FPS over 53.71 s, 1% low 40.06,
 worst 48.78 ms, zero over 50 ms. No consistent win. Restored 0 and
 closed the test game. Six targeted tests passed.
+
+## Experimental HDR conversion
+
+The candidate matched all 65,536 binary16 inputs on AMD and NVIDIA.
+On the RTX 3070 Ti Laptop GPU the synthetic 2240x1440 two-sample
+dispatch took about 0.082 ms versus 0.177 ms for the SDK shader.
+The 1.6.1 game booted, but its runtime lacks resolve_direct_hdr_depth.
+The candidate has no in-game performance result. Its optional SDK build
+overlay was checked and restored. A full build requires the Windows toolchain.

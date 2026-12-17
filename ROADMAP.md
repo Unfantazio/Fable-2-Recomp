@@ -19,6 +19,8 @@
   - [x] Replay with warm caches and record thermal slowdown and long frames.
   - [x] Compare scissor extent estimation and submission timing under thermal load.
   - [x] Count D3D12 draws by target and test the index cache threshold.
+  - [x] Validate the experimental HDR conversion with synthetic GPU inputs.
+  - [ ] Build and compare the HDR candidate in gameplay.
   - [ ] Obtain GPU timestamp measurements for both HDR tiles and resolve operations.
   - [ ] Capture displayed frame times for comparison with the guest loop.
   - [x] Identify the 2240x1440 main scene at 2x with 2560x1440 output.

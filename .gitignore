@@ -1,6 +1,14 @@
 # --- Game content (ripped disc; see README "How to extract"). nxeart is a raw
 #     STFS file by default (a directory only with x360extract --unpack-stfs). --
 default.xex
+*.iso
+*.xex
+*.rdc
+*.rdc.xml
+/saves/
+/cache/
+/logs/
+/fps_meter.log
 /data/
 /nxeart
 /$SystemUpdate/
