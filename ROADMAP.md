@@ -20,7 +20,9 @@
   - [ ] Reproduce and trace the stalls above 100 ms and check for shorter hitches.
   - The direct HDR shader trial is inapplicable at 2x. The SDK requires unscaled rendering for that path.
   - [x] Record queue timestamps for both HDR tiles and copy regions, separating submission gaps.
-  - [ ] Split target transfers and clears from draw timing, especially depth-only work and the larger HDR tile.
+  - [x] Measure D3D12 depth and color target transfers, clears and shared-memory copies separately in short samples.
+  - [ ] Identify redundant depth transfers by source, destination and overwrite coverage. Verify stencil, shadows and temporal effects before skipping any transfer.
+  - [ ] Compare power and pacing at 60 FPS over sustained gameplay within the user's thermal budget.
   - [ ] Verify which scaled resolve dispatches dominate and compare any changes with stock images at matched clocks.
   - [ ] Check physical tearing and pacing on the laptop display with and without swap-chain VRR.
   - [ ] Capture displayed frame times for comparison with the guest loop.

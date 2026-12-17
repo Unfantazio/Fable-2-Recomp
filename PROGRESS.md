@@ -292,3 +292,37 @@ of release 1.6.1 with matching executable and DLL hashes read the option,
 vsync, scale and host cap. Applied only this reversible configuration
 change locally for the tearing request. It also disables swap-chain VRR.
 Physical tearing, visual parity and longer gameplay still need verification.
+
+## Depth transfers and launcher controls (2026-12-18)
+
+Upstream `5162170` already has frame caps, VSync and SDK transfer controls.
+Added timestamp boundaries around D3D12 target transfers, clears and
+CopyBufferRegion in a local diagnostic build. Kept 2x, 60/60, VSync and
+the no-tearing option for both depth trials. Stopped at the first observed
+75 C threshold to limit heating. Samples reached 75.6 C. These are brief
+post-load samples, before the scripted camera sweep. Clocks and sampling
+boundaries differ from the earlier warm 6.85 ms aggregate.
+
+| Median ms per sampled frame | Stock depth test | Always write depth |
+| --- | ---: | ---: |
+| Depth target transfers | 2.402 | 2.370 |
+| Color target transfers | 0.158 | 0.156 |
+| Depth clear | 0.023 | 0.022 |
+| Color clear | 0.009 | 0.010 |
+| Shared-memory buffer copies | 0.026 | 0.033 |
+| Remaining non-HDR draw intervals | 1.577 | 1.563 |
+
+Selected 21 and 17 coarse samples containing both HDR tiles and swap.
+The transfer region includes barriers and setup. Its depth p95 was
+2.593 vs 5.596 ms. With so few samples the p95 is sensitive to outliers.
+No reliable benefit from disabling `depth_transfer_not_equal_test`.
+Kept the original runtime. The optional 55 cap also reached the stop
+threshold. No sustained cooling or stall reduction was demonstrated.
+
+New launcher features include paired 60/55 cap buttons, D3D12 tearing
+control, and widescreen scene estimates independent of output resolution.
+Tested both buttons in the Windows UI. Saved 60/60 and verified the values,
+VSync, scale and tearing flag in a matching release 1.6.1 copy via console.
+That release does not expose the disable_msaa cvar. The installed launcher
+detected GOTY and saved the same profile. Launcher configuration tests
+and 21 targeted Python tests passed. Vulkan and Linux UI remain untested.
