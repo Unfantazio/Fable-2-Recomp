@@ -113,3 +113,27 @@ exceeded 50 ms, worst 51.02 ms. Thermal slowdown was active in all ten
 samples of each of the last five windows. S had better lows but no clear
 mean gain at comparable clocks. B regressed. Restored stock values and
 verified matching profile hashes. Five analyzer tests passed.
+
+## D3D12 frame capture and index cache trial (2026-12-17)
+
+Captured snowy Bowerstone with RenderDoc 1.47. The local capture contains
+game content and must stay outside Git. Replay counters were unavailable
+(the UI stalled and the native helper crashed). Converted to XML with
+renderdoccmd convert -f input.rdc -o frame.xml -c xml and ran
+`python tools/profile_d3d12_draws.py frame.xml`. Two independent counts
+agreed after tracking interleaved command lists separately.
+
+Of 3,842 recorded draws, 3,441 used the same float HDR and depth targets
+with 2x MSAA. The two viewport groups had 1,823 and 1,618 draws, with
+scissor extents of 2240x1152 and 2240x288. This matches the 1120x720
+guest scene at 2x, narrower than the 2560x1440 output. Draw count does
+not measure GPU duration. There were 70 dispatches and 214 barrier calls.
+
+In a separate uninstrumented-by-RenderDoc run with the guest meter on,
+alternated primitive_processor_cache_min_indices between 0 and 4096.
+Of 2,896 indexed draws in the capture, 2,754 were below this threshold.
+Five consecutive test windows returned 54.28, 53.15, 54.55, 53.26 and
+52.40 FPS as mean clocks dropped from 1395 to 1193 MHz. Frames 5207–8081
+including transitions averaged 53.53 FPS over 53.71 s, 1% low 40.06,
+worst 48.78 ms, zero over 50 ms. No consistent win. Restored 0 and
+closed the test game. Six targeted tests passed.
