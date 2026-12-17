@@ -5,11 +5,13 @@ namespace Fable2Launcher;
 
 public static class GraphicsSettings
 {
+    public const string AllowTearingKey = "d3d12_allow_variable_refresh_rate_and_tearing";
+
     public static readonly string[] ManagedKeys =
     [
         "resolution", "window_width", "window_height", "resolution_scale",
         "anisotropic_override", "swap_post_effect", "vsync", "fullscreen", "fullscreen_exclusive",
-        "frame_limit", "guest_vblank_pacing", "host_frame_limit",
+        "frame_limit", "guest_vblank_pacing", "host_frame_limit", AllowTearingKey,
         // The footer's Renderer picker: the game's gpu_plugin cvar -- "xenos"
         // (D3D12 on Windows, Vulkan on Linux) or "xenos-vulkan" (Vulkan). It
         // is an SDK cvar, not a GraphicsSettings value: CollectSettings()
@@ -19,7 +21,7 @@ public static class GraphicsSettings
 
     public static Dictionary<string, string> Create(string resolution, string scale,
         string anisotropic, string antiAliasing, string displayMode, bool vsync,
-        string frameLimit = "0", string hostFrameLimit = "0")
+        string frameLimit = "0", string hostFrameLimit = "0", bool? preventTearing = null)
     {
         (int width, int height) = resolution switch
         {
@@ -35,7 +37,7 @@ public static class GraphicsSettings
             !GraphicsOptions.HostFrameLimits.Any(option => option.Value == hostFrameLimit))
             throw new ArgumentException("Unsupported graphics setting");
 
-        return new(StringComparer.OrdinalIgnoreCase)
+        var settings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             // Presentation size is independent from the guest's original 720p mode.
             ["resolution"] = "\"\"",
@@ -54,5 +56,8 @@ public static class GraphicsSettings
             ["fullscreen"] = (displayMode != "windowed").ToString().ToLowerInvariant(),
             ["fullscreen_exclusive"] = (displayMode == "exclusive").ToString().ToLowerInvariant()
         };
+        if (preventTearing.HasValue)
+            settings[AllowTearingKey] = preventTearing.Value ? "false" : "true";
+        return settings;
     }
 }

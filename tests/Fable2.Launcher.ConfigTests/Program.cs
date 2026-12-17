@@ -55,6 +55,20 @@ try
     }
     var windowed = GraphicsSettings.Create("720p", "1", "-1", "none", "windowed", false);
     Require(windowed["fullscreen"] == "false" && windowed["vsync"] == "false", "windowed/vsync failed");
+    Require(!windowed.ContainsKey(GraphicsSettings.AllowTearingKey), "non-D3D12 save changed tearing");
+    foreach (bool prevent in new[] { true, false })
+    {
+        var paced = GraphicsSettings.Create("1440p", "2", "5", "none", "borderless", true, "55", "55", prevent);
+        LauncherConfigFile.WriteValues(configPath, paced, GraphicsSettings.ManagedKeys);
+        var saved = LauncherConfigFile.ReadValues(configPath);
+        Require(saved[GraphicsSettings.AllowTearingKey] == (prevent ? "false" : "true"), "tearing toggle inverted");
+        Require(saved["vsync"] == "true" && saved["guest_vblank_pacing"] == "false", "unexpected sync change");
+        Require(saved["frame_limit"] == "55" && saved["host_frame_limit"] == "55", "55 FPS caps lost");
+        Require(saved["resolution_scale"] == "2" && saved["window_width"] == "2560", "scale or output changed");
+        LauncherConfigFile.WriteValues(configPath, windowed, GraphicsSettings.ManagedKeys);
+        Require(LauncherConfigFile.ReadValues(configPath)[GraphicsSettings.AllowTearingKey] == saved[GraphicsSettings.AllowTearingKey],
+            "Vulkan save overwrote D3D12 preference");
+    }
     Require(GraphicsSettings.Create("1440p", "2", "4", "fxaa", "exclusive", true)["fullscreen_exclusive"] == "true", "exclusive fullscreen failed");
     RequireThrows(() => GraphicsSettings.Create("8k", "3", "5", "none", "windowed", true), "unsupported resolution accepted");
     RequireThrows(() => GraphicsSettings.Create("4k", "3", "5", "unknown", "windowed", true), "unsupported AA accepted");
@@ -71,7 +85,7 @@ try
     foreach (string invalid in new[] { "-1", "241", "143", "144.5", "unknown" })
         RequireThrows(() => GraphicsSettings.Create("1080p", "2", "4", "none", "windowed", true, invalid), "unsupported FPS preset accepted");
     Require(GraphicsOptions.FrameLimits.Any(option => option.Value == "144"), "144 FPS preset missing");
-    Console.WriteLine("30/60/120/144/165/240/unlimited mapping, validation and persistence passed.");
+    Console.WriteLine("30/55/60/120/144/165/240/unlimited mapping, validation and persistence passed.");
     Require(GraphicsSettings.Create("1080p", "2", "4", "none", "windowed", true)["host_frame_limit"] == "0", "host FPS limit is not off by default");
     foreach (string cap in GraphicsOptions.HostFrameLimits.Select(option => option.Value))
     {

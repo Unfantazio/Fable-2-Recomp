@@ -253,6 +253,10 @@
   en = Relative to fable_2.exe, or a full path.
   pt-br = Relativa ao fable_2.exe, ou um caminho completo. (credit: Matheus Lima)
 
+[Launcher_DescriptionPreventTearing]
+  en = Disables variable refresh rate (VRR) for this game. Keep vertical synchronization on for steadier pacing.
+  ru-ru = Отключает переменную частоту обновления (VRR) для игры. Для более ровного вывода оставьте вертикальную синхронизацию включённой.
+
 [Launcher_DescriptionVerticalSync]
   en = Synchronizes display pacing; may limit FPS below the selected cap.
   pt-br = Sincroniza o ritmo de exibição; pode limitar o FPS abaixo do teto escolhido. (credit: Matheus Lima)
@@ -444,6 +448,10 @@
 [Launcher_LabelPubgameMouseCursor]
   en = Mouse cursor at pub game tables
 
+[Launcher_LabelPreventTearing]
+  en = Prevent screen tearing (D3D12)
+  ru-ru = Запретить разрывы кадров (D3D12)
+
 [Launcher_LabelVerticalSync]
   en = Vertical synchronization
   pt-br = Sincronização vertical (credit: Matheus Lima)
@@ -555,23 +563,31 @@
   en = That is not a Fable II disc image, and it has no default.xex in it. Pick the disc image, or the folder it was extracted to.
 [Launcher_PreparingGame]
   en = Preparing game
+[Launcher_PacingTitle]
+  en = Frame pacing
+  ru-ru = Плавность кадров
+
+[Launcher_PacingDescription]
+  en = Set both FPS limits and enable VSync. On D3D12 this also blocks tearing and disables VRR. Image settings stay unchanged.
+  ru-ru = Устанавливает оба лимита и включает VSync. В D3D12 также запрещает разрывы и отключает VRR. Качество изображения не меняется.
+
 [Launcher_PresetBalanced]
   en = Balanced
   pt-br = Equilibrado (credit: Matheus Lima)
 [Launcher_PresetDescriptionBalanced]
-  en = 1440p internal rendering with 8× anisotropic filtering, presented at 1080p.
+  en = 2× render scale with 8× anisotropic filtering and 1080p output.
   pt-br = Renderização interna em 1440p com filtragem anisotrópica 8×, exibida em 1080p. (credit: Matheus Lima)
 [Launcher_PresetDescriptionDefault]
   en = Choose a preset or tune every option above.
   pt-br = Escolha uma predefinição ou ajuste cada opção acima. (credit: Matheus Lima)
 [Launcher_PresetDescriptionEnhanced]
-  en = True 4K internal rendering with 16× anisotropic filtering. Recommended for modern GPUs.
+  en = 3× render scale with 16× anisotropic filtering and 4K output.
   pt-br = Renderização interna em 4K real com filtragem anisotrópica 16×. Recomendado para GPUs modernas. (credit: Matheus Lima)
 [Launcher_PresetDescriptionOriginal]
   en = Original Xbox 360 rendering: 720p internal and game-controlled texture filtering.
   pt-br = Renderização original do Xbox 360: 720p internos e filtragem de texturas controlada pelo jogo. (credit: Matheus Lima)
 [Launcher_PresetDescriptionUltra]
-  en = 5K internal supersampling down to 4K. Experimental and very GPU-memory intensive.
+  en = 4× render scale with 4K output. Experimental and very GPU-memory intensive.
   pt-br = Supersampling interno em 5K reduzido para 4K. Experimental e muito pesado para a memória da GPU. (credit: Matheus Lima)
 [Launcher_PresetEnhanced]
   en = Enhanced

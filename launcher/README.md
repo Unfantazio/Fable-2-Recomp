@@ -6,6 +6,21 @@ writes the same files as the game (`fable2_config.toml`, `fable_2.toml`),
 extracts game discs, manages language packs, checks for updates and starts
 the game.
 
+## Frame pacing
+
+In **Effective quality → Frame pacing**, choose **60 FPS** and select
+**Save settings** or **Play**. Both the guest and host limits are set
+to 60 and VSync is enabled. **55 FPS** is an optional lower cap. These
+buttons preserve the existing output resolution, render scale, filtering
+and anti-aliasing. A cap cannot guarantee frame rate or temperature.
+
+On Windows D3D12 the buttons also enable **Prevent screen tearing**.
+This sets `d3d12_allow_variable_refresh_rate_and_tearing = false` and
+disables swap-chain VRR. To keep VRR, uncheck that box before saving.
+Vulkan leaves the D3D12 preference alone. Restart the game after changes.
+The displayed scene size estimates the widescreen main pass at the chosen
+scale. Other passes and the display can have different dimensions.
+
 ## Build
 
 | Command | What |

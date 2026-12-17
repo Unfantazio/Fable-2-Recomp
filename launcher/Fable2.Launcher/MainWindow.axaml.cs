@@ -193,6 +193,8 @@ public partial class MainWindow : Window
 
         GraphicsTitle.Text = Localization.GetText("Launcher_Graphics");
         QuickPresetsTitle.Text = Localization.GetText("Launcher_QuickPresets");
+        PacingTitle.Text = Localization.GetText("Launcher_PacingTitle");
+        PacingDescription.Text = Localization.GetText("Launcher_PacingDescription");
         GameLocationTitle.Text = Localization.GetText("Launcher_GameLocation");
         OriginalGameFilesLabel.Text = Localization.GetText("Launcher_OriginalGameFiles");
         EffectiveQualityTitle.Text = Localization.GetText("Launcher_EffectiveQuality");
@@ -225,6 +227,8 @@ public partial class MainWindow : Window
         HostFpsLimitDescription.Text = Localization.GetText("Launcher_DescriptionHostFpsLimit");
         VerticalSyncLabel.Text = Localization.GetText("Launcher_LabelVerticalSync");
         VerticalSyncDescription.Text = Localization.GetText("Launcher_DescriptionVerticalSync");
+        TearingLabel.Text = Localization.GetText("Launcher_LabelPreventTearing");
+        TearingDescription.Text = Localization.GetText("Launcher_DescriptionPreventTearing");
         InternalScaleDescription.Text = Localization.GetText("Launcher_DescriptionInternalScale");
         HostKeyToGuestInputLabel.Text = Localization.GetText("Launcher_FieldHostKeyToGuestInput");
         AddBindingButton.Content = Localization.GetText("Launcher_ButtonAddBinding");
@@ -701,6 +705,7 @@ public partial class MainWindow : Window
             bool exclusive = ParseBool(GetValue("fullscreen_exclusive", "false"), false);
             SelectByTag(DisplayModeCombo, !fullscreen ? "windowed" : exclusive ? "exclusive" : "borderless");
             VsyncCheck.IsChecked = ParseBool(GetValue("vsync", "true"), true);
+            PreventTearingCheck.IsChecked = !ParseBool(GetValue(GraphicsSettings.AllowTearingKey, "true"), true);
 
         }
         finally { _loading = false; }
@@ -740,7 +745,8 @@ public partial class MainWindow : Window
             SelectedTag(RenderScaleCombo) ?? "2", SelectedTag(AnisotropicCombo) ?? "5",
             SelectedTag(AntiAliasingCombo) ?? "none", SelectedTag(DisplayModeCombo) ?? "borderless",
             VsyncCheck.IsChecked == true, SelectedTag(FrameLimitCombo) ?? "0",
-            SelectedTag(HostFrameLimitCombo) ?? "0");
+            SelectedTag(HostFrameLimitCombo) ?? "0",
+            IsD3D12Selected() ? PreventTearingCheck.IsChecked == true : null);
         // The renderer is the gpu_plugin cvar: the combo's tag, quoted like the
         // other string cvals (toml++ rejects a bare word and the SDK would
         // discard the whole of fable_2.toml over it).
@@ -832,11 +838,15 @@ public partial class MainWindow : Window
         }
     }
 
+    private bool IsD3D12Selected() =>
+        OperatingSystem.IsWindows() && SelectedTag(RendererCombo) == "xenos";
+
     private void RefreshSummary(bool markDirty = false)
     {
+        TearingPanel.IsVisible = IsD3D12Selected();
         int scale = int.TryParse(SelectedTag(RenderScaleCombo), NumberStyles.Integer,
             CultureInfo.InvariantCulture, out int parsedScale) ? parsedScale : 1;
-        InternalResolutionText.Text = $"Internal: {1280 * scale:N0} × {720 * scale:N0}";
+        InternalResolutionText.Text = $"Scene (16:9) {1120 * scale:N0} × {720 * scale:N0}";
 
         string output = SelectedTag(ResolutionCombo) switch
         {
@@ -862,6 +872,16 @@ public partial class MainWindow : Window
     private void SettingChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (!_loading) RefreshSummary(markDirty: true);
+    }
+
+    private void PacingClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string cap }) return;
+        SelectByTag(FrameLimitCombo, cap);
+        SelectByTag(HostFrameLimitCombo, cap);
+        VsyncCheck.IsChecked = true;
+        if (IsD3D12Selected()) PreventTearingCheck.IsChecked = true;
+        RefreshSummary(markDirty: true);
     }
 
     private void PresetClicked(object? sender, RoutedEventArgs e)

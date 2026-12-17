@@ -135,10 +135,10 @@
                   <StackPanel Grid.Column="2">
                     <TextBlock x:Name="InternalRenderScaleLabel" Text="INTERNAL RENDER SCALE" Classes="field-label" />
                     <ComboBox x:Name="RenderScaleCombo" SelectionChanged="SettingChanged">
-                      <ComboBoxItem Tag="1">1× — Native 720p</ComboBoxItem>
-                      <ComboBoxItem Tag="2">2× — Native 1440p</ComboBoxItem>
-                      <ComboBoxItem Tag="3">3× — Native 4K</ComboBoxItem>
-                      <ComboBoxItem Tag="4">4× — 5120 × 2880</ComboBoxItem>
+                      <ComboBoxItem Tag="1">1× — 1120 × 720</ComboBoxItem>
+                      <ComboBoxItem Tag="2">2× — 2240 × 1440</ComboBoxItem>
+                      <ComboBoxItem Tag="3">3× — 3360 × 2160</ComboBoxItem>
+                      <ComboBoxItem Tag="4">4× — 4480 × 2880</ComboBoxItem>
                     </ComboBox>
                   </StackPanel>
                 </Grid>
@@ -210,6 +210,18 @@
                               Checked="SettingChanged" Unchecked="SettingChanged" />
                   </Grid>
                 </Border>
+                <Border x:Name="TearingPanel" Background="#222F4941" CornerRadius="8"
+                        Padding="14,10" Margin="0,8,0,0" IsVisible="False">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <StackPanel>
+                      <TextBlock x:Name="TearingLabel" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      <TextBlock x:Name="TearingDescription" TextWrapping="Wrap"
+                                 FontSize="12" Foreground="{StaticResource MutedTextBrush}" Margin="0,2,0,0" />
+                    </StackPanel>
+                    <CheckBox x:Name="PreventTearingCheck" Grid.Column="1"
+                              Checked="SettingChanged" Unchecked="SettingChanged" />
+                  </Grid>
+                </Border>
               </StackPanel>
             </Border>
 
@@ -256,13 +268,21 @@
             <Border Classes="panel" Margin="0,18,0,0">
               <StackPanel>
                 <TextBlock x:Name="EffectiveQualityTitle" Text="Effective quality" Classes="section-title" />
-                <TextBlock x:Name="InternalResolutionText" Text="Internal: 1280 × 720"
+                <TextBlock x:Name="InternalResolutionText" Text="Scene 1120 × 720"
                            FontSize="16" FontWeight="SemiBold" />
                 <TextBlock x:Name="OutputResolutionText" Text="Output: 1280 × 720"
                            FontSize="13" Foreground="{StaticResource MutedTextBrush}" Margin="0,5,0,0" />
                 <Separator Margin="0,14" Background="#445E706A" />
                 <TextBlock x:Name="InternalScaleDescription" Text="Higher internal scales improve geometry edges and render targets. They use substantially more GPU memory."
                            FontSize="12" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" />
+                <Separator Margin="0,14" Background="#445E706A" />
+                <TextBlock x:Name="PacingTitle" Classes="section-title" />
+                <WrapPanel>
+                  <Button Tag="60" Content="60 FPS" Click="PacingClicked" Classes="preset" />
+                  <Button Tag="55" Content="55 FPS" Click="PacingClicked" Classes="preset" />
+                </WrapPanel>
+                <TextBlock x:Name="PacingDescription" TextWrapping="Wrap" Margin="0,8,0,0"
+                           FontSize="12" Foreground="{StaticResource MutedTextBrush}" />
               </StackPanel>
             </Border>
           </StackPanel>
