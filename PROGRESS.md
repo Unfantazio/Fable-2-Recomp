@@ -25,3 +25,29 @@ check on Windows when Git returns a UTF-8 path containing Cyrillic.
 Native build and native tests remain pending. CMake, Ninja, LLVM 22+,
 Visual Studio Build Tools and Windows SDK were not detected in the usual
 locations or on PATH. The launcher tests require the .NET 8 SDK.
+
+## Windows 1.6.1 performance check (2026-12-17)
+
+The user reached gameplay on GOTY USA/Europe. Their overlay showed 15 FPS,
+99% GPU utilization, 210 MHz and 28 W. The saved profile requested 3840x2160,
+3x rendering and unlimited guest and host rates on a 2560x1440 display.
+Backed up both local profiles and verified matching 2560x1440, 2x, 60/60
+settings. Kept VSync, GPU frame sync and texture filtering unchanged.
+
+The release started on the RTX 3070 Ti Laptop GPU. On battery, NVIDIA reported
+a 30 W limit under load, active software power and thermal limits and samples
+as low as 210 MHz at 100% utilization. An early D3D12 warning reported an
+unscaled 1280x720 swap source. Verify the gameplay resolve separately.
+
+With FABLE2_FPS_METER=1, pre-game frames 900 through 1900 spanned 30.29 s.
+Estimated guest loop rate was 33.05 FPS, 1% low 13.71 FPS, mean 30.26 ms,
+worst 185.19 ms and 119 intervals over 50 ms. This includes startup content,
+cannot be compared to the gameplay screenshot and does not measure display
+presents. The release flushes the log every frame, which can add overhead.
+Reproduce with Python from the checkout using the saved per-frame log:
+
+    python tools/summarize_fps_161.py path/to/fps_meter.log 900 1900
+
+The tool accepts inclusive frame numbers for 1.6.1 only. Current source
+uses a different windowed format. Pytest passed 753 tests with 3 skips
+and 15 expected failures. No game binary changes or native build.
