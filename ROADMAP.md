@@ -3,9 +3,12 @@
 ## P0 — Reproducible build and startup
 
 - [x] Verify the upstream checkout and all pinned submodules.
-- [ ] Compare the installed Windows toolchain with the build requirements.
-- [ ] Record baseline build results and automated test results.
-- [ ] Verify startup separately.
+- [x] Compare the installed Windows toolchain with the build requirements.
+- [x] Run Python tests and check version constants and manifest names.
+- [x] Verify the 1.6.1 Windows archive and launch via desktop shortcut.
+- [ ] Import a user-provided GOTY disc and verify the title screen and first playable scene.
+- [ ] Install missing build tools, build from source and run native and launcher tests.
+- [ ] Compare source build startup with the packaged release.
 
 ## Later priorities
 
