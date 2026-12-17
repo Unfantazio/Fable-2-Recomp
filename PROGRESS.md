@@ -75,3 +75,17 @@ Backed up the installed local D3D12 caches and copied the expanded test
 caches after checking binary hashes and exact cache prefixes. Verified
 both copies by SHA-256. No cache files are tracked. Test a repeat traversal
 before attributing any improvement to cache reuse. Five analyzer tests passed.
+
+## Warm cache replay on AC (2026-12-17)
+
+Release 1.6.1 loaded 153 shaders and built 290 cached pipelines in 37 ms
+(pipeline creation only). Used console boot continue and pad input on a
+save copy. Runtime scale was 2x. Frames 6940–10356 in snowy Bowerstone
+included movement and camera turns. In 61.71 s the guest loop averaged
+55.37 FPS, 39.78 FPS 1% low, 18.06 ms mean and one frame over 50 ms
+(51.02 ms). Thermal slowdown was active in 31/62 samples. The route
+differed from the earlier run, so cache causality remains unproven.
+
+With guest limit 60, short host 60/0/60 samples averaged 50.69/47.94/45.44
+FPS. GPU clocks fell to 1050 MHz. No clear win. Restored host 60 and
+closed the test instance. No changes to the installed profile.

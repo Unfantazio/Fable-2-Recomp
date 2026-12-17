@@ -16,7 +16,8 @@
 - P2 — Frame pacing and sustained 60 FPS
   - [x] Record battery throttling and validate the 1440p/60 profile.
   - [x] Measure guest timing and GPU limits on AC in snowy Bowerstone.
-  - [ ] Repeat with warm caches and trace stalls separately from thermal slowdown.
+  - [x] Replay with warm caches and record thermal slowdown and long frames.
+  - [ ] Profile GPU work at sustained clocks and trace any recurring stalls over 100 ms.
   - [ ] Capture displayed frame times for comparison with the guest loop.
   - [ ] Verify the scaled resolve during gameplay before claiming native 1440p.
 - P3 — Native 1440p rendering, UI and aspect ratios
