@@ -1,0 +1,117 @@
+diff --git a/include/rex/graphics/d3d12/texture_cache.h b/include/rex/graphics/d3d12/texture_cache.h
+index 0f5f949..f5866eb 100644
+--- a/include/rex/graphics/d3d12/texture_cache.h
++++ b/include/rex/graphics/d3d12/texture_cache.h
+@@ -275,7 +275,7 @@ class D3D12TextureCache final : public TextureCache {
+
+     explicit D3D12Texture(D3D12TextureCache& texture_cache, const TextureKey& key,
+                           ID3D12Resource* resource, D3D12_RESOURCE_STATES resource_state,
+-                          bool track_usage = true);
++                          bool track_usage = true, ID3D12Heap* backing_heap = nullptr);
+     ~D3D12Texture();
+
+     ID3D12Resource* resource() const { return resource_.Get(); }
+@@ -307,6 +307,8 @@ class D3D12TextureCache final : public TextureCache {
+     }
+
+    private:
++    // Declare before resource_ so that the texture releases its resource first.
++    Microsoft::WRL::ComPtr<ID3D12Heap> backing_heap_;
+     Microsoft::WRL::ComPtr<ID3D12Resource> resource_;
+     D3D12_RESOURCE_STATES resource_state_;
+     std::unique_ptr<D3D12Texture> texture_3d_as_2d_;
+@@ -530,6 +532,12 @@ class D3D12TextureCache final : public TextureCache {
+
+   static const HostFormat host_formats_[64];
+
++  // Only allocate fresh, disjoint ranges. Eviction never recycles an offset.
++  Microsoft::WRL::ComPtr<ID3D12Heap> texture_heap_;
++  uint64_t texture_heap_offset_ = 0;
++  uint32_t texture_heap_count_ = 0;
++  uint32_t textures_created_this_frame_ = 0;
++
+   D3D12CommandProcessor& command_processor_;
+   bool bindless_resources_used_;
+
+diff --git a/src/graphics/d3d12/texture_cache.cpp b/src/graphics/d3d12/texture_cache.cpp
+index 25465e2..286480b 100644
+--- a/src/graphics/d3d12/texture_cache.cpp
++++ b/src/graphics/d3d12/texture_cache.cpp
+@@ -647,6 +647,9 @@ bool D3D12TextureCache::Initialize() {
+
+ void D3D12TextureCache::ClearCache() {
+   TextureCache::ClearCache();
++  texture_heap_.Reset();
++  texture_heap_offset_ = 0;
++  texture_heap_count_ = 0;
+
+   // Clear texture descriptor cache.
+   srv_descriptor_cache_free_.clear();
+@@ -672,6 +675,7 @@ void D3D12TextureCache::BeginSubmission(uint64_t new_submission_index) {
+ }
+
+ void D3D12TextureCache::BeginFrame() {
++  textures_created_this_frame_ = 0;
+   TextureCache::BeginFrame();
+
+   std::memset(unsupported_format_features_used_, 0, sizeof(unsupported_format_features_used_));
+@@ -1423,8 +1427,9 @@ ID3D12Resource* D3D12TextureCache::RequestSwapTexture(D3D12_SHADER_RESOURCE_VIEW
+ D3D12TextureCache::D3D12Texture::D3D12Texture(D3D12TextureCache& texture_cache,
+                                               const TextureKey& key, ID3D12Resource* resource,
+                                               D3D12_RESOURCE_STATES resource_state,
+-                                              bool track_usage)
++                                              bool track_usage, ID3D12Heap* backing_heap)
+     : Texture(texture_cache, key, track_usage),
++      backing_heap_(backing_heap),
+       resource_(resource),
+       resource_state_(resource_state) {
+   ID3D12Device* device = texture_cache.command_processor_.GetD3D12Provider().GetDevice();
+@@ -1586,6 +1591,48 @@ std::unique_ptr<TextureCache::Texture> D3D12TextureCache::CreateTexture(TextureK
+   ID3D12Device* device = provider.GetDevice();
+   // Assuming untiling will be the next operation.
+   D3D12_RESOURCE_STATES resource_state = D3D12_RESOURCE_STATE_COPY_DEST;
++  // Amortize driver allocation during bursts of ordinary 2D texture loads.
++  // Never pool scaled resolves, arrays or large allocations. Limit the total
++  // heap budget to 64 MiB per cache even if many textures are evicted.
++  constexpr uint64_t kHeapBytes = 4ull << 20;
++  constexpr uint32_t kMaxHeaps = 16;
++  if (++textures_created_this_frame_ > 8 && !key.scaled_resolve &&
++      desc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE2D && desc.DepthOrArraySize == 1) {
++    const auto allocation = device->GetResourceAllocationInfo(0, 1, &desc);
++    const uint64_t bytes = allocation.SizeInBytes;
++    if (allocation.Alignment == D3D12_DEFAULT_RESOURCE_PLACEMENT_ALIGNMENT &&
++        bytes && bytes <= kHeapBytes / 4 && bytes % allocation.Alignment == 0) {
++      if ((!texture_heap_ || bytes > kHeapBytes - texture_heap_offset_) &&
++          texture_heap_count_ < kMaxHeaps) {
++        D3D12_HEAP_DESC heap = {};
++        heap.SizeInBytes = kHeapBytes;
++        heap.Properties = ui::d3d12::util::kHeapPropertiesDefault;
++        heap.Flags = D3D12_HEAP_FLAG_ALLOW_ONLY_NON_RT_DS_TEXTURES |
++                     provider.GetHeapFlagCreateNotZeroed();
++        Microsoft::WRL::ComPtr<ID3D12Heap> next;
++        if (SUCCEEDED(device->CreateHeap(&heap, IID_PPV_ARGS(&next)))) {
++          texture_heap_ = std::move(next);
++          texture_heap_offset_ = 0;
++          ++texture_heap_count_;
++        } else {
++          // Don't retry a failing allocation on every draw.
++          texture_heap_count_ = kMaxHeaps;
++        }
++      }
++      if (texture_heap_ && bytes <= kHeapBytes - texture_heap_offset_) {
++        Microsoft::WRL::ComPtr<ID3D12Resource> placed;
++        if (SUCCEEDED(device->CreatePlacedResource(texture_heap_.Get(), texture_heap_offset_,
++                                                  &desc, resource_state, nullptr,
++                                                  IID_PPV_ARGS(&placed)))) {
++          texture_heap_offset_ += bytes;
++          command_processor_.PushAliasingBarrier(nullptr, placed.Get());
++          return std::make_unique<D3D12Texture>(*this, key, placed.Get(), resource_state, true,
++                                                texture_heap_.Get());
++        }
++      }
++    }
++  }
++
+   Microsoft::WRL::ComPtr<ID3D12Resource> resource;
+   if (FAILED(device->CreateCommittedResource(&ui::d3d12::util::kHeapPropertiesDefault,
+                                              provider.GetHeapFlagCreateNotZeroed(), &desc,

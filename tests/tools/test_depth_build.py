@@ -69,6 +69,45 @@ def test_concurrent_edit_is_preserved(tmp_path, cache):
     assert cache.read_bytes() == b"work in progress"
 
 
+@pytest.fixture
+def texture_sources(tmp_path, cache):
+    sdk = tmp_path / "thirdparty/rexglue-sdk"
+    for name in tool["TEXTURE_SOURCES"]:
+        target = sdk / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        data = (ROOT / "thirdparty/rexglue-sdk" / name).read_text(encoding="utf-8")
+        target.write_bytes(data.replace("\n", "\r\n").encode())
+    return sdk
+
+
+def test_texture_overlay_is_opt_in_and_restores_all_files(texture_sources):
+    sdk = texture_sources
+    names = [SOURCE, *tool["TEXTURE_SOURCES"]]
+    original = {name: (sdk / name).read_bytes() for name in names}
+    with tool["overlay"](sdk):
+        for name in names[1:]:
+            assert (sdk / name).read_bytes() == original[name]
+    with pytest.raises(RuntimeError, match="build failed"):
+        with tool["overlay"](sdk, texture_heaps=True):
+            for name in names:
+                data = (sdk / name).read_bytes()
+                assert data != original[name] and b"\r\r\n" not in data
+            assert b"CreatePlacedResource" in (sdk / names[1]).read_bytes()
+            raise RuntimeError("build failed")
+    for name in names:
+        assert (sdk / name).read_bytes() == original[name]
+
+
+def test_texture_overlay_refuses_local_header_edit(texture_sources):
+    sdk = texture_sources
+    header = sdk / "include/rex/graphics/d3d12/texture_cache.h"
+    header.write_bytes(b"local edit")
+    with pytest.raises(ValueError):
+        with tool["overlay"](sdk, texture_heaps=True):
+            pytest.fail("modified header accepted")
+    assert header.read_bytes() == b"local edit"
+
+
 def test_tile_coverage(cache):
     """Compile the actual injected geometry check against boundary cases."""
     compiler = shutil.which("clang++") or shutil.which("g++")

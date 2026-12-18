@@ -28,6 +28,29 @@ the remaining column. Other scaled cases use the original draw path.
 
 See PROGRESS.md for the sampled workload and remaining visual checks.
 
+## Optional D3D12 texture allocation trial
+
+Use `python tools/depth/build.py --texture-heaps` in step 2 to build the
+depth trial plus texture placement. The result goes to
+`out/depth-textures/rexgpu-xenos.dll`. The original command still builds
+the depth-only comparison plugin. Both use the same SDK and game settings.
+Git applies the patch to temporary copies of the pinned SDK sources.
+
+After eight texture creation calls in a frame, eligible single-slice 2D
+textures up to 1 MiB can use disjoint regions of 4 MiB default heaps.
+The trial allocates at most 16 heaps between cache resets. It retains the
+original resource description, mip levels, upload path and state. A texture
+keeps its own heap alive until its resource is released. Offsets are never
+reused. Ineligible textures and failed allocations use committed resources.
+Partially occupied heaps can retain unused VRAM. The 64 MiB limit applies
+only to these heaps, not the whole texture cache.
+
+Compare the same transition with `frame_recorder` at level 2, using the
+same render target prewarm state on both runs. Inspect `draw_textures_ms`,
+`frame_ms` and the following frames. To roll back, restore the original
+plugin with the game closed. Keep this experiment out of packaged builds
+until long sessions, evictions and other adapters have been tested.
+
 ## Capturing a slow transition
 
 Use the matching source build's host console. Enter `cvar frame_recorder 1`

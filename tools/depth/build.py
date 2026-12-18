@@ -1,13 +1,21 @@
 """Opt-in D3D12 depth experiment for the pinned ReXGlue SDK on Windows."""
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
+import argparse
 import hashlib
 import shutil
 import subprocess
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = Path("src/graphics/d3d12/render_target_cache.cpp")
 SOURCE_SHA256 = "de711a2f3bb8f766e2d1fdf5c98abd7db0f7139a3aaffbdf532ad828656cb63c"
+TEXTURE_SOURCES = {
+    Path("src/graphics/d3d12/texture_cache.cpp"):
+        "53fad8b50e1f66e201aaa07d37f7ab0b94ec14d05ef64839b4274dff0cb48737",
+    Path("include/rex/graphics/d3d12/texture_cache.h"):
+        "91953de6a70d33b01ea24d509cf6223cede0dd48af38a09876d249d4ff456440",
+}
 
 
 def specialize(source: str) -> str:
@@ -58,16 +66,21 @@ def specialize(source: str) -> str:
         clear, guard + clear)
 
 
-@contextmanager
-def overlay(sdk: Path):
-    path = sdk / SOURCE
+def checked_source(path: Path, expected: str) -> bytes:
     original = path.read_bytes()
-    normalized = original.replace(b"\r\n", b"\n")
-    if hashlib.sha256(normalized).hexdigest() != SOURCE_SHA256:
-        raise ValueError("Expected the unmodified D3D12 cache from SDK bc85af4")
-    candidate = specialize(normalized.decode()).encode()
+    if hashlib.sha256(original.replace(b"\r\n", b"\n")).hexdigest() != expected:
+        raise ValueError(f"Expected unmodified {path.name} from SDK bc85af4")
+    return original
+
+
+@contextmanager
+def temporary_source(path: Path, original: bytes, candidate: bytes):
+    # git apply may honor a global core.autocrlf even outside a checkout.
+    candidate = candidate.replace(b"\r\n", b"\n")
     if b"\r\n" in original:
         candidate = candidate.replace(b"\n", b"\r\n")
+    if path.read_bytes() != original:
+        raise RuntimeError("SDK source changed before build. Preserved concurrent edit.")
     try:
         path.write_bytes(candidate)
         yield
@@ -78,18 +91,42 @@ def overlay(sdk: Path):
             raise RuntimeError("SDK source changed during the build. Preserved concurrent edit.")
 
 
-def build(root: Path) -> Path:
+@contextmanager
+def overlay(sdk: Path, texture_heaps: bool = False):
+    with ExitStack() as edits:
+        if texture_heaps:
+            # Patch disposable LF copies. Never run git apply on a user's checkout.
+            with tempfile.TemporaryDirectory() as tmp:
+                originals = {}
+                for name, digest in TEXTURE_SOURCES.items():
+                    originals[name] = checked_source(sdk / name, digest)
+                    copy = Path(tmp) / name
+                    copy.parent.mkdir(parents=True, exist_ok=True)
+                    copy.write_bytes(originals[name].replace(b"\r\n", b"\n"))
+                patch = Path(__file__).with_name("texture-heaps.patch").read_bytes()
+                subprocess.run(["git", "apply", "--no-index", "-"], cwd=tmp,
+                               input=patch.replace(b"\r\n", b"\n"), check=True)
+                for name, original in originals.items():
+                    candidate = (Path(tmp) / name).read_bytes()
+                    edits.enter_context(temporary_source(sdk / name, original, candidate))
+        original = checked_source(sdk / SOURCE, SOURCE_SHA256)
+        candidate = specialize(original.decode().replace("\r\n", "\n")).encode()
+        edits.enter_context(temporary_source(sdk / SOURCE, original, candidate))
+        yield
+
+
+def build(root: Path, texture_heaps: bool = False) -> Path:
     """Use a configured release build. Restore the stock SDK after copying the DLL."""
     sdk = root / "thirdparty/rexglue-sdk"
     tree = root / "out/build/runtime-sdk"
     if not (tree / "CMakeCache.txt").is_file():
         raise FileNotFoundError("Run build.cmd -release fable_2 first")
-    target = root / "out/depth/rexgpu-xenos.dll"
+    target = root / "out" / ("depth-textures" if texture_heaps else "depth") / "rexgpu-xenos.dll"
     target.parent.mkdir(parents=True, exist_ok=True)
     command = ["cmake", "--build", str(tree), "--target", "rexgpu-xenos", "--config", "Release"]
     compiled = False
     try:
-        with overlay(sdk):
+        with overlay(sdk, texture_heaps):
             compiled = True
             subprocess.run(command, cwd=root, check=True)
             shutil.copy2(sdk / "out/win-amd64/rexgpu-xenos.dll", target)
@@ -100,4 +137,7 @@ def build(root: Path) -> Path:
 
 
 if __name__ == "__main__":
-    print(build(ROOT))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--texture-heaps", action="store_true",
+                        help="Also test bounded D3D12 heaps for small texture bursts")
+    print(build(ROOT, parser.parse_args().texture_heaps))
