@@ -253,6 +253,10 @@
   en = Relative to fable_2.exe, or a full path.
   pt-br = Relativa ao fable_2.exe, ou um caminho completo. (credit: Matheus Lima)
 
+[Launcher_DescriptionPrewarm]
+  en = Learns which render targets and pipelines the game uses. The next launch may take longer and use more VRAM to reduce pauses when entering a scene.
+  ru-ru = Запоминает используемые буферы и конвейеры рендеринга. Со следующего запуска игра может загружаться дольше и занимать больше видеопамяти, чтобы сократить паузы при входе в сцену.
+
 [Launcher_DescriptionPreventTearing]
   en = Disables variable refresh rate (VRR) for this game. Keep vertical synchronization on for steadier pacing.
   ru-ru = Отключает переменную частоту обновления (VRR) для игры. Для более ровного вывода оставьте вертикальную синхронизацию включённой.
@@ -447,6 +451,10 @@
 
 [Launcher_LabelPubgameMouseCursor]
   en = Mouse cursor at pub game tables
+
+[Launcher_LabelPrewarm]
+  en = Preload D3D12 render targets
+  ru-ru = Заранее готовить буферы D3D12
 
 [Launcher_LabelPreventTearing]
   en = Prevent screen tearing (D3D12)

@@ -6,12 +6,39 @@ namespace Fable2Launcher;
 public static class GraphicsSettings
 {
     public const string AllowTearingKey = "d3d12_allow_variable_refresh_rate_and_tearing";
+    public const string PrewarmKey = "rt_pipeline_prewarm";
+
+    // Older plugins have no such cvar. Check for its registration string
+    // once when selecting a game, without loading a DLL into the launcher.
+    public static bool HasPrewarmOption(string directory)
+    {
+        string path = Path.Combine(directory, "rexgpu-xenos.dll");
+        try
+        {
+            if (!File.Exists(path)) return false;
+            using var file = File.OpenRead(path);
+            byte[] key = System.Text.Encoding.ASCII.GetBytes(PrewarmKey + "\0");
+            byte[] buffer = new byte[65536];
+            int carry = 0;
+            int read;
+            while ((read = file.Read(buffer, carry, buffer.Length - carry)) > 0)
+            {
+                var bytes = buffer.AsSpan(0, read + carry);
+                if (bytes.IndexOf(key) >= 0) return true;
+                carry = Math.Min(bytes.Length, key.Length - 1);
+                bytes[^carry..].CopyTo(buffer);
+            }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return false;
+    }
 
     public static readonly string[] ManagedKeys =
     [
         "resolution", "window_width", "window_height", "resolution_scale",
         "anisotropic_override", "swap_post_effect", "vsync", "fullscreen", "fullscreen_exclusive",
-        "frame_limit", "guest_vblank_pacing", "host_frame_limit", AllowTearingKey,
+        "frame_limit", "guest_vblank_pacing", "host_frame_limit", AllowTearingKey, PrewarmKey,
         // The footer's Renderer picker: the game's gpu_plugin cvar -- "xenos"
         // (D3D12 on Windows, Vulkan on Linux) or "xenos-vulkan" (Vulkan). It
         // is an SDK cvar, not a GraphicsSettings value: CollectSettings()
@@ -21,7 +48,8 @@ public static class GraphicsSettings
 
     public static Dictionary<string, string> Create(string resolution, string scale,
         string anisotropic, string antiAliasing, string displayMode, bool vsync,
-        string frameLimit = "0", string hostFrameLimit = "0", bool? preventTearing = null)
+        string frameLimit = "0", string hostFrameLimit = "0", bool? preventTearing = null,
+        bool? prewarm = null)
     {
         (int width, int height) = resolution switch
         {
@@ -58,6 +86,8 @@ public static class GraphicsSettings
         };
         if (preventTearing.HasValue)
             settings[AllowTearingKey] = preventTearing.Value ? "false" : "true";
+        if (prewarm.HasValue)
+            settings[PrewarmKey] = prewarm.Value ? "true" : "false";
         return settings;
     }
 }

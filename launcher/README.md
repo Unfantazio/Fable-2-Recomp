@@ -21,6 +21,17 @@ Vulkan leaves the D3D12 preference alone. Restart the game after changes.
 The displayed scene size estimates the widescreen main pass at the chosen
 scale. Other passes and the display can have different dimensions.
 
+## Reducing first-use pauses on D3D12
+
+On Windows, **Preload D3D12 render targets** appears when the selected
+D3D12 plugin contains the SDK's `rt_pipeline_prewarm` setting. It is
+opt-in and independent of the FPS presets. Save the setting, play through
+the scene once and restart. The SDK records target and pipeline descriptors
+in its local shader cache. Later launches can create those resources at
+startup. This can increase launch time and VRAM use. Disable the option
+and restart to return to on-demand creation. Vulkan saves preserve it.
+Texture uploads and other loading stalls can still occur.
+
 ## Build
 
 | Command | What |

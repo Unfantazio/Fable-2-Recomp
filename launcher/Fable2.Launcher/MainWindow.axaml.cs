@@ -38,6 +38,7 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, string> _values = new(StringComparer.OrdinalIgnoreCase);
     private string? _gameDirectory;
     private string? _executableDirectory;
+    private bool _hasPrewarmOption;
     private bool _loading = true;
 
     // In-place upgrade state. _updating: an upgrade is running. _updateInstalling: it is
@@ -229,6 +230,8 @@ public partial class MainWindow : Window
         VerticalSyncDescription.Text = Localization.GetText("Launcher_DescriptionVerticalSync");
         TearingLabel.Text = Localization.GetText("Launcher_LabelPreventTearing");
         TearingDescription.Text = Localization.GetText("Launcher_DescriptionPreventTearing");
+        PrewarmLabel.Text = Localization.GetText("Launcher_LabelPrewarm");
+        PrewarmDescription.Text = Localization.GetText("Launcher_DescriptionPrewarm");
         InternalScaleDescription.Text = Localization.GetText("Launcher_DescriptionInternalScale");
         HostKeyToGuestInputLabel.Text = Localization.GetText("Launcher_FieldHostKeyToGuestInput");
         AddBindingButton.Content = Localization.GetText("Launcher_ButtonAddBinding");
@@ -600,6 +603,7 @@ public partial class MainWindow : Window
         _executableDirectory = File.Exists(Path.Combine(AppContext.BaseDirectory, UpgradePaths.Game))
             ? AppContext.BaseDirectory : _gameDirectory;
         GamePathText.Text = _gameDirectory;
+        _hasPrewarmOption = OperatingSystem.IsWindows() && GraphicsSettings.HasPrewarmOption(_executableDirectory);
         RefreshLocaleMenu();
         LauncherState.SaveGameDirectory(_gameDirectory);
         try
@@ -706,6 +710,7 @@ public partial class MainWindow : Window
             SelectByTag(DisplayModeCombo, !fullscreen ? "windowed" : exclusive ? "exclusive" : "borderless");
             VsyncCheck.IsChecked = ParseBool(GetValue("vsync", "true"), true);
             PreventTearingCheck.IsChecked = !ParseBool(GetValue(GraphicsSettings.AllowTearingKey, "true"), true);
+            PrewarmCheck.IsChecked = ParseBool(GetValue(GraphicsSettings.PrewarmKey, "false"), false);
 
         }
         finally { _loading = false; }
@@ -746,7 +751,8 @@ public partial class MainWindow : Window
             SelectedTag(AntiAliasingCombo) ?? "none", SelectedTag(DisplayModeCombo) ?? "borderless",
             VsyncCheck.IsChecked == true, SelectedTag(FrameLimitCombo) ?? "0",
             SelectedTag(HostFrameLimitCombo) ?? "0",
-            IsD3D12Selected() ? PreventTearingCheck.IsChecked == true : null);
+            IsD3D12Selected() ? PreventTearingCheck.IsChecked == true : null,
+            IsD3D12Selected() && _hasPrewarmOption ? PrewarmCheck.IsChecked == true : null);
         // The renderer is the gpu_plugin cvar: the combo's tag, quoted like the
         // other string cvals (toml++ rejects a bare word and the SDK would
         // discard the whole of fable_2.toml over it).
@@ -844,6 +850,7 @@ public partial class MainWindow : Window
     private void RefreshSummary(bool markDirty = false)
     {
         TearingPanel.IsVisible = IsD3D12Selected();
+        PrewarmPanel.IsVisible = IsD3D12Selected() && _hasPrewarmOption;
         int scale = int.TryParse(SelectedTag(RenderScaleCombo), NumberStyles.Integer,
             CultureInfo.InvariantCulture, out int parsedScale) ? parsedScale : 1;
         InternalResolutionText.Text = $"Scene (16:9) {1120 * scale:N0} × {720 * scale:N0}";

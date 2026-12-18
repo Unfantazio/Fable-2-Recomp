@@ -56,18 +56,28 @@ try
     var windowed = GraphicsSettings.Create("720p", "1", "-1", "none", "windowed", false);
     Require(windowed["fullscreen"] == "false" && windowed["vsync"] == "false", "windowed/vsync failed");
     Require(!windowed.ContainsKey(GraphicsSettings.AllowTearingKey), "non-D3D12 save changed tearing");
+    Require(!windowed.ContainsKey(GraphicsSettings.PrewarmKey), "unexpected prewarm setting");
+    string plugin = Path.Combine(testDirectory, "rexgpu-xenos.dll");
+    Require(!GraphicsSettings.HasPrewarmOption(testDirectory), "missing plugin accepted");
+    File.WriteAllText(plugin, "rt_pipeline_prewarm_extra\0");
+    Require(!GraphicsSettings.HasPrewarmOption(testDirectory), "partial match accepted");
+    File.WriteAllText(plugin, new string('x', 65530) + "rt_pipeline_prewarm\0");
+    Require(GraphicsSettings.HasPrewarmOption(testDirectory), "missed split cvar name");
     foreach (bool prevent in new[] { true, false })
     {
-        var paced = GraphicsSettings.Create("1440p", "2", "5", "none", "borderless", true, "55", "55", prevent);
+        var paced = GraphicsSettings.Create("1440p", "2", "5", "none", "borderless", true, "55", "55", prevent, !prevent);
         LauncherConfigFile.WriteValues(configPath, paced, GraphicsSettings.ManagedKeys);
         var saved = LauncherConfigFile.ReadValues(configPath);
         Require(saved[GraphicsSettings.AllowTearingKey] == (prevent ? "false" : "true"), "tearing toggle inverted");
+        Require(saved[GraphicsSettings.PrewarmKey] == (prevent ? "false" : "true"), "prewarm toggle inverted");
         Require(saved["vsync"] == "true" && saved["guest_vblank_pacing"] == "false", "unexpected sync change");
         Require(saved["frame_limit"] == "55" && saved["host_frame_limit"] == "55", "55 FPS caps lost");
         Require(saved["resolution_scale"] == "2" && saved["window_width"] == "2560", "scale or output changed");
         LauncherConfigFile.WriteValues(configPath, windowed, GraphicsSettings.ManagedKeys);
         Require(LauncherConfigFile.ReadValues(configPath)[GraphicsSettings.AllowTearingKey] == saved[GraphicsSettings.AllowTearingKey],
             "Vulkan save overwrote D3D12 preference");
+        Require(LauncherConfigFile.ReadValues(configPath)[GraphicsSettings.PrewarmKey] == saved[GraphicsSettings.PrewarmKey],
+            "Vulkan save overwrote D3D12 prewarm");
     }
     Require(GraphicsSettings.Create("1440p", "2", "4", "fxaa", "exclusive", true)["fullscreen_exclusive"] == "true", "exclusive fullscreen failed");
     RequireThrows(() => GraphicsSettings.Create("8k", "3", "5", "none", "windowed", true), "unsupported resolution accepted");
