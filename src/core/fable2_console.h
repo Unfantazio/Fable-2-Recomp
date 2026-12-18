@@ -64,6 +64,10 @@
 #include "fable2_frame_capture.h"  // `shot` (photo mode's PNG capture)
 #include "fable2_ui_events.h"
 
+#if __has_include(<rex/perf/frame_recorder.h>)
+#include <rex/perf/frame_recorder.h>
+#endif
+
 // The SDK's `~` console (ImGui overlay) logs through REXLOG_* and can register
 // commands with REXCVAR_DEFINE_COMMAND_ARGS (rex/cvar.h). Both are optional here
 // so the file still builds against an older SDK; see the bottom of this file.
@@ -815,14 +819,14 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
     return true;
   }
   if (name == "help") {
-    out("help", "host commands: wait waitfor exec echo peek poke expect find <number> freeze unfreeze trace status cvars dumpmem "
+    out("help", "host commands: wait waitfor exec echo peek poke expect find <number> freeze unfreeze trace status cvars framedump dumpmem "
                 "cvar history again repeat every autoexec peekf pokef freezef peekstr findstr findf fill scan widescreen pause step pad mouse boot waitui photo traceworld shot. "
                 "Chain with ';'. Lua commands follow (their text appears in the log).");
     return false;  // Lua prints its own command list too
   }
   if (name == "hosthelp") {
     out("help",
-        "host commands: wait waitfor exec echo peek poke expect find freeze unfreeze trace status cvars dumpmem "
+        "host commands: wait waitfor exec echo peek poke expect find freeze unfreeze trace status cvars framedump dumpmem "
         "cvar history again repeat every autoexec peekf pokef freezef peekstr findstr findf fill scan widescreen pause step pad mouse boot waitui photo traceworld shot. "
         "Everything else (warp, god, gold, giveall, ...) runs in Lua: type help. "
         "Separate commands with ';'. Addresses are hex guest addresses.");
@@ -1200,6 +1204,24 @@ inline bool run_host_command(const std::string& line, uint8_t* base) {
     s.tracing = true;
     out("trace", "on: " + hex(a, 8) + " +" + std::to_string(bytes) + " bytes, " + std::to_string(lines) +
                      " lines max");
+    return true;
+  }
+  if (name == "framedump") {
+#if __has_include(<rex/perf/frame_recorder.h>)
+    if (W.size() != 1) {
+      out("framedump", "usage: framedump", true);
+      return true;
+    }
+    const auto path = (s.root / "console" / "frames.csv").u8string();
+    const auto count = rex_frame_recorder_dump(reinterpret_cast<const char*>(path.c_str()), 0);
+    if (count) {
+      out("framedump", "queued " + std::to_string(count) + " frames for console/frames.csv");
+    } else {
+      out("framedump", "no frames available. Run cvar frame_recorder 1 and wait a few frames", true);
+    }
+#else
+    out("framedump", "this SDK has no frame recorder", true);
+#endif
     return true;
   }
   if (name == "cvars") {
@@ -2380,7 +2402,7 @@ inline void poll_pause_key() {
 // write memory and console state, and pause/step end the hold.
 inline bool runs_while_paused(const std::string& line) {
   static const char* kSafe[] = { "pause", "step", "status", "echo", "hosthelp", "peek", "poke", "peekf",
-                                 "pokef", "peekstr", "freeze", "freezef", "unfreeze", "cvar", "cvars",
+                                 "pokef", "peekstr", "freeze", "freezef", "unfreeze", "cvar", "cvars", "framedump",
                                  "widescreen", "ws", "history", "dumpmem", "find", "findf", "findstr" };
   std::string head = line.substr(0, line.find_first_of(" \t"));
   for (auto& c : head) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));

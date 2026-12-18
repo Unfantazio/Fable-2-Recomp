@@ -27,3 +27,17 @@ the remaining column. Other scaled cases use the original draw path.
    is interrupted, check the SDK diff before building again.
 
 See PROGRESS.md for the sampled workload and remaining visual checks.
+
+## Capturing a slow transition
+
+Use the matching source build's host console. Enter `cvar frame_recorder 1`
+before the transition, or use level 2 for more expensive per-draw CPU
+timings. After the hitch enter `framedump`. Wait for the background write
+to finish and check `console/frames.csv` before closing the game or dumping
+again. Copy the file elsewhere before another dump overwrites it. Enter
+`cvar frame_recorder 0` to stop recording.
+
+Each row covers one guest swap interval. At level 2 the draw subzones
+are excluded from `draw_ms`. Compare frames with the same draw count and
+recorder level. `present_ms` can overlap the command thread. These CPU
+timings do not measure display intervals or individual GPU transfers.
