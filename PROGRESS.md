@@ -371,3 +371,43 @@ threshold ended the timing runs before sustained gameplay, with telemetry
 up to 75.69 C. Loading stalls remain. Power savings, frame delivery,
 shadow and stencil correctness across scenes, and long-run stability are
 open. The installed 1.6.1 runtime uses a different SDK and was left intact.
+
+## One-column depth clear trial (2026-12-18)
+
+Upstream `5162170` and fork `c26f85d` pin ReXGlue `bc85af4`. The fork's
+previous trial supported full rows only. The new opt-in build also forwards
+zero clears that leave one whole tile column untouched on a single-sample
+D24FS8 owner. The 4x views measured 480x512 (pitch 520), 120x128 and
+120x88 (pitch 160). The SDK retains the original rectangle. Scene MSAA
+remained 2x, with 1120x720 scaled 2x to 2240x1440 and 2560x1440 output.
+
+One instrumented run alternated paths every 20 frames. The stock path
+classified draws but kept upstream GPU operations. Sampling every tenth
+frame with both HDR tiles and a swap gave these medians on a 3070 Ti Laptop.
+The last column is the median of per-frame sums of GPU timestamps.
+
+| Path | Samples | Depth ranges | Transfer batches | Transfer + clear ms |
+| --- | ---: | ---: | ---: | ---: |
+| Stock decisions | 6 | 13 | 11 | 2.380 |
+| Full rows | 8 | 10 | 9 | 1.782 |
+| Full rows and one-column padding | 6 | 6 | 5 | 0.974 |
+
+Scene content and clocks varied. With matched HDR draw counts (586, 570),
+frame 2950 took 2.358 ms on stock and frames 2980 and 2990 took 0.915 and
+0.909 ms on the candidate. Frame 2980 still transferred tiles 48–63 and
+five ranges involving targets based at 0, 630 and 1008.
+
+Separate GPU readbacks after 22 large clears (7 stock, 8 full-row, 7 new)
+found zero depth and stencil in the 1920x2048 active area. The 160x2048
+strip was also zero, so preservation of nonzero padding remains unverified.
+Five photo-mode captures showed no obvious missing shadows. Mean absolute
+RGB changes across toggles were 1.74 and 1.61 out of 255 versus 1.86 and
+1.45 within modes. Moving snow limits this comparison.
+
+Eleven tests passed. The uninstrumented build loaded the copied save with
+60/60 caps, VSync enabled and the DXGI tearing option disabled
+(`vsync = true`, `d3d12_allow_variable_refresh_rate_and_tearing = false`).
+The last five-second window measured 49.5 main-loop iterations/s with a
+138.6 ms stall. The 75 C guard stopped that run at 75.28 C (peak 112.67 W).
+Sustained frame delivery, tearing, reduced power and visual equivalence
+across scenes and hardware remain unverified. Stock plugins were restored.

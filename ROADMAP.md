@@ -22,7 +22,9 @@
   - [x] Record queue timestamps for both HDR tiles and copy regions, separating submission gaps.
   - [x] Measure D3D12 depth and color target transfers, clears and shared-memory copies separately in short samples.
   - [x] Trace depth ownership and identify the three ranges replaced by two full-row zero clears in the sampled scene.
-  - [ ] Validate the isolated 2x experiment against stock depth and stencil data, including the EDRAM wrap, shadow edges, other levels and temporal effects. Keep the default runtime unchanged pending verification.
+  - [x] Measure single-column padding in the opt-in 2x build and check both planes after large clears in the snowy scene.
+  - [ ] Test nonzero padding, smaller clears, EDRAM wrap, shadow edges and temporal effects across levels and GPUs. Keep the default runtime unchanged pending verification.
+  - [ ] Trace the surviving partial range at tiles 48–63 and the five depth transfers between targets at tiles 0, 630 and 1008 in the sampled frame before attempting to skip any of them.
   - [ ] Compare power and pacing at 60 FPS over sustained gameplay within the user's thermal budget.
   - [ ] Verify which scaled resolve dispatches dominate and compare any changes with stock images at matched clocks.
   - [ ] Check physical tearing and pacing on the laptop display with and without swap-chain VRR.
