@@ -17,14 +17,17 @@
 - P2 — Frame pacing and sustained 60 FPS
   - Baseline observations and trials are recorded in PROGRESS.md.
   - [ ] Verify sustained 60 displayed FPS on AC after warm-up with camera movement.
-  - [ ] Reproduce and trace the stalls above 100 ms and check for shorter hitches.
+  - [x] Reproduce the first heavy frame after the loading video and split its CPU time by SDK zone.
+  - [x] Expose the SDK render target prewarm option in compatible D3D12 launchers and verify cache reuse.
+  - [ ] Split first-frame texture requests into resource creation, guest memory upload and conversion. Check shorter hitches and separate loading idle time from gameplay.
   - The direct HDR shader trial is inapplicable at 2x. The SDK requires unscaled rendering for that path.
   - [x] Record queue timestamps for both HDR tiles and copy regions, separating submission gaps.
   - [x] Measure D3D12 depth and color target transfers, clears and shared-memory copies separately in short samples.
   - [x] Trace depth ownership and identify the three ranges replaced by two full-row zero clears in the sampled scene.
   - [x] Measure single-column padding in the opt-in 2x build and check both planes after large clears in the snowy scene.
   - [ ] Test nonzero padding, smaller clears, EDRAM wrap, shadow edges and temporal effects across levels and GPUs. Keep the default runtime unchanged pending verification.
-  - [ ] Trace the surviving partial range at tiles 48–63 and the five depth transfers between targets at tiles 0, 630 and 1008 in the sampled frame before attempting to skip any of them.
+  - [x] Map the six remaining depth ranges in frame 2980 to five timed batches and their source and destination sample counts.
+  - [ ] Check intervening writes and stencil usage before trying to combine the 4x to 1x to 4x transfers at tile 630.
   - [ ] Compare power and pacing at 60 FPS over sustained gameplay within the user's thermal budget.
   - [ ] Verify which scaled resolve dispatches dominate and compare any changes with stock images at matched clocks.
   - [ ] Check physical tearing and pacing on the laptop display with and without swap-chain VRR.

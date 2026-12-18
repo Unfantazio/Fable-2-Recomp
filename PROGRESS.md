@@ -411,3 +411,64 @@ The last five-second window measured 49.5 main-loop iterations/s with a
 138.6 ms stall. The 75 C guard stopped that run at 75.28 C (peak 112.67 W).
 Sustained frame delivery, tearing, reduced power and visual equivalence
 across scenes and hardware remain unverified. Stock plugins were restored.
+
+## First scene hitch and remaining depth work (2026-12-18)
+
+Compared fork `3679a72` against upstream `5162170` with SDK `bc85af4`.
+The SDK already records guest swap intervals and supports optional internal
+pipeline and render target preloading. Added a host `framedump` command
+and exposed `rt_pipeline_prewarm` in the launcher for matching Windows
+D3D12 plugins. Both features remain opt-in. The installed 1.6.1 GPU plugin
+lacks that setting and was left unchanged.
+
+The earlier GPU trace at frame 2980 contained six depth ranges in five
+batches. Tile ends below are exclusive. Sample counts refer to the view.
+
+| Tile range | Source to destination base and samples | Batch GPU ms |
+| --- | --- | ---: |
+| 48–64 | 0 1x to 48 1x | 0.017 |
+| 630–1008 and 1008–1260 | 0 4x and 1008 2x to 630 4x | 0.220 |
+| 630–1260 | 630 4x to 630 1x | 0.280 |
+| 630–1260 | 630 1x to 630 4x | 0.228 |
+| 1008–1260 | 630 4x to 1008 2x with host depth | 0.104 |
+
+The first range precedes a combined color and depth clear. The two
+opposite transfers cover different sample layouts. No proof of redundant
+writes was found. All six were retained. This sample measures steady
+scene work separately from the transition below.
+
+On AC with the same copied save, the first 1599-draw frame after video
+reproduced a long interval. The original GPU plugin took 128.050 ms at
+recorder level 1, including 113.137 ms in draw handling and 1.166 ms in
+fence waits. An earlier 185.320 ms loading interval included 183.90 ms
+of command-thread idle time. The previous 138.6 ms main-loop reading
+had no zone trace, so attribution is limited to these reproductions.
+
+Level 2 measurements with the one-column depth trial, in milliseconds
+of CPU wall time between guest swaps, with 321 cached graphics pipelines
+reported on the initial runs. The first three runs below also recorded
+main-loop boundaries. The last used the release build and launcher config
+writer. The SDK reported 41 internal pipelines and 38 targets restored on
+each warm launch.
+
+| Prewarm | First frame | Render targets | Textures | Idle |
+| --- | ---: | ---: | ---: | ---: |
+| Off | 144.323 | 33.850 | 65.801 | 20.178 |
+| First recording | 112.593 | 29.206 | 61.991 | 0.000 |
+| Warm | 106.005 | 0.409 | 64.434 | 20.751 |
+| Warm repeat | 88.489 | 0.420 | 63.628 | 0.000 |
+
+Render target setup consistently shrank. Total times varied with idle
+time and recorder overhead. The following 67 intervals on the last run
+had median 16.728 ms, p95 34.956 ms and maximum 39.670 ms. The texture
+zone includes requests, allocation and loading. Its breakdown is open.
+Scene size stayed 1120x720 at 2x scale (2240x1440), 2x scene MSAA, output
+2560x1440, 60/60 caps, VSync enabled and DXGI tearing disallowed.
+
+Windows runtime and launcher builds passed with warnings. 194 targeted
+Python tests and the launcher configuration suite passed. Verified plugin
+detection on both DLLs and read back the final settings in game. The two
+longer runs stopped at the 75 C threshold (highest sample 75.56 C, one
+159.77 W reading). The final run ended at 72.88 C, peak 110.31 W. Short
+samples do not establish thermal savings, physical display pacing, visual
+equivalence across scenes or sustained 60 FPS. Test files were restored.
