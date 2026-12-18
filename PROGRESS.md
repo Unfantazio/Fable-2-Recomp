@@ -519,3 +519,51 @@ warnings. Verified restoration of the test executable, DLLs and settings,
 and a clean SDK checkout. The installed 1.6.1 game was untouched. Check
 VRAM retention, long sessions, other hardware and visual parity before
 enabling this path by default.
+
+## Shared memory and the first camera sweep (2026-12-18)
+
+Compared fork `89b8ed3` and upstream `5162170` with SDK `bc85af4`.
+Upstream already groups adjacent sparse blocks and recycles upload pages
+after fence completion. The previous trial changed texture allocation.
+The optional `--shared-memory` build packs four independent 4 MiB blocks
+per heap, uses 8 MiB shared upload pages and allows small follow-up texture
+loads to use remaining space in a texture heap. See `tools/depth/README.md`
+for the test sequence, fallback and additional memory costs.
+
+Five AC runs used a copied save, warm render target cache, 60/60 caps,
+VSync on, DXGI tearing disallowed and recorder level 2. Scene rendering
+remained 1120x720 at 2x scale (2240x1440), 2x scene MSAA, 2560x1440
+output. All first heavy frames had 1599 draws. Times below are CPU
+milliseconds per guest swap interval. Each row represents one run.
+
+| D3D12 path | Frame | Texture zone | Memory requests | Sparse mapping | Upload pool |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Upstream plugin | 104.582 | 78.384 | — | — | — |
+| Previous texture trial | 62.867 | 37.177 | 20.728 | 9.665 | 6.204 |
+| Add sparse batching alone | 59.184 | 35.577 | 19.459 | 5.358 | 9.382 |
+| Combined trial | 51.449 | 28.775 | 13.690 | 5.512 | 3.797 |
+| Combined without local timers | 47.640 | 27.177 | — | — | — |
+
+The three instrumented runs issued 1538 texture requests each and copied
+about 29.6 MiB. Sparse mapping and upload pool timings are nested within
+memory requests. They cover texture work only. The first and third runs
+of this subset used 15 mappings each, with 15 versus 4 heap creations.
+The change from 20.728 to 13.690 ms is a single comparison. The effect of
+page size alone was not isolated. A 27.385 ms interval in the batching-only
+trial included 17.671 ms creating two textures. This spike did not repeat
+in the combined runs, so its elimination remains unproven.
+
+In the final run, 121 of 130 intervals after the first heavy frame took
+at most 18.18 ms. Intervals 3–7 took 35.630–37.884 ms and included
+29.9–32.5 ms of command thread idle time. After excluding the first 60
+intervals, the remaining 70 averaged 60.00 swaps/s over 1.167 s, p95
+17.096 ms and maximum 17.338 ms. Upstream averaged 59.98 over 66 such
+intervals. Sustained pacing and physical display tearing remain open.
+
+Fifteen tests passed, including mapping offsets, allocation failure,
+fallback and source restoration. Release builds succeeded with SDK
+warnings. A final preview showed no obvious missing textures. Exact
+visual parity and long-term memory use remain unverified. The instrumented
+combined run stopped at 75.00 C after its dump. The final run peaked at
+73.94 C and 112.76 W. No cooling benefit established. The test executable,
+plugins and settings were restored and the installed 1.6.1 was untouched.
