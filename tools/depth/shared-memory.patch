@@ -1,0 +1,115 @@
+diff --git a/include/rex/graphics/d3d12/shared_memory.h b/include/rex/graphics/d3d12/shared_memory.h
+index 5100818..3c1524c 100644
+--- a/include/rex/graphics/d3d12/shared_memory.h
++++ b/include/rex/graphics/d3d12/shared_memory.h
+@@ -88,6 +88,9 @@ class D3D12SharedMemory : public SharedMemory {
+   ID3D12Resource* buffer_ = nullptr;
+   D3D12_GPU_VIRTUAL_ADDRESS buffer_gpu_address_ = 0;
+   std::vector<ID3D12Heap*> buffer_tiled_heaps_;
++  // Borrowed from buffer_tiled_heaps_. Only one partial heap at a time.
++  ID3D12Heap* tile_batch_ = nullptr;
++  uint32_t tile_batch_used_ = 0;
+   D3D12_RESOURCE_STATES buffer_state_ = D3D12_RESOURCE_STATE_COPY_DEST;
+   bool buffer_uav_writes_commit_needed_ = false;
+   void CommitUAVWritesAndTransitionBuffer(D3D12_RESOURCE_STATES new_state);
+diff --git a/src/graphics/d3d12/shared_memory.cpp b/src/graphics/d3d12/shared_memory.cpp
+index 61036a8..cea24f3 100644
+--- a/src/graphics/d3d12/shared_memory.cpp
++++ b/src/graphics/d3d12/shared_memory.cpp
+@@ -138,7 +138,9 @@ bool D3D12SharedMemory::Initialize() {
+       buffer_, DXGI_FORMAT_R32G32B32A32_UINT, kBufferSize >> 4);
+
+   upload_buffer_pool_ = std::make_unique<ui::d3d12::D3D12UploadBufferPool>(
+-      provider, rex::align(ui::d3d12::D3D12UploadBufferPool::kDefaultPageSize,
++      // Amortize upload resource creation for large shared-memory bursts.
++      // Other upload pools retain the SDK default.
++      provider, rex::align(size_t(8) << 20,
+                            size_t(1) << page_size_log2()));
+
+   return true;
+@@ -156,6 +158,8 @@ void D3D12SharedMemory::Shutdown(bool from_destructor) {
+     heap->Release();
+   }
+   buffer_tiled_heaps_.clear();
++  tile_batch_ = nullptr;
++  tile_batch_used_ = 0;
+
+   // If calling from the destructor, the SharedMemory destructor will call
+   // ShutdownCommon.
+@@ -276,16 +280,32 @@ bool D3D12SharedMemory::AllocateSparseHostGpuMemoryRange(uint32_t offset_allocat
+   ID3D12Device* device = provider.GetDevice();
+   ID3D12CommandQueue* direct_queue = provider.GetDirectQueue();
+
+-  D3D12_HEAP_DESC heap_desc = {};
+-  heap_desc.SizeInBytes = length_bytes;
+-  heap_desc.Properties.Type = D3D12_HEAP_TYPE_DEFAULT;
+-  heap_desc.Flags = D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS | provider.GetHeapFlagCreateNotZeroed();
+-  ID3D12Heap* heap;
+-  if (FAILED(device->CreateHeap(&heap_desc, IID_PPV_ARGS(&heap)))) {
+-    REXGPU_ERROR("Shared memory: Failed to create a tile heap");
+-    return false;
++  // Keep the SDK's sparse mapping granularity. Pack four independent
++  // single-block requests into one heap without mapping the unused tail.
++  // Multi-block requests retain their exact size and never consume the tail.
++  constexpr uint32_t kBatchBlocks = 4;
++  const bool single = length_allocations == 1;
++  ID3D12Heap* heap = single ? tile_batch_ : nullptr;
++  if (!heap) {
++    D3D12_HEAP_DESC heap_desc = {};
++    heap_desc.SizeInBytes = single ? uint64_t(length_bytes) * kBatchBlocks : length_bytes;
++    heap_desc.Properties.Type = D3D12_HEAP_TYPE_DEFAULT;
++    heap_desc.Flags = D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS | provider.GetHeapFlagCreateNotZeroed();
++    if (SUCCEEDED(device->CreateHeap(&heap_desc, IID_PPV_ARGS(&heap)))) {
++      if (single) {
++        tile_batch_ = heap;
++        tile_batch_used_ = 0;
++      }
++    } else {
++      // Retry the stock size if the larger allocation failed.
++      heap_desc.SizeInBytes = length_bytes;
++      if (!single || FAILED(device->CreateHeap(&heap_desc, IID_PPV_ARGS(&heap)))) {
++        REXGPU_ERROR("Shared memory: Failed to create a tile heap");
++        return false;
++      }
++    }
++    buffer_tiled_heaps_.push_back(heap);
+   }
+-  buffer_tiled_heaps_.push_back(heap);
+
+   D3D12_TILED_RESOURCE_COORDINATE region_start_coordinates;
+   region_start_coordinates.X = offset_bytes / D3D12_TILED_RESOURCE_TILE_SIZE_IN_BYTES;
+@@ -297,6 +317,12 @@ bool D3D12SharedMemory::AllocateSparseHostGpuMemoryRange(uint32_t offset_allocat
+   region_size.UseBox = FALSE;
+   D3D12_TILE_RANGE_FLAGS range_flags = D3D12_TILE_RANGE_FLAG_NONE;
+   UINT heap_range_start_offset = 0;
++  if (single && tile_batch_) {
++    heap_range_start_offset = tile_batch_used_ * region_size.NumTiles;
++    if (++tile_batch_used_ == kBatchBlocks) {
++      tile_batch_ = nullptr;
++    }
++  }
+   direct_queue->UpdateTileMappings(buffer_, 1, &region_start_coordinates, &region_size, heap, 1,
+                                    &range_flags, &heap_range_start_offset, &region_size.NumTiles,
+                                    D3D12_TILE_MAPPING_FLAG_NONE);
+--- a/src/graphics/d3d12/texture_cache.cpp
++++ b/src/graphics/d3d12/texture_cache.cpp
+@@ -1596,14 +1596,17 @@
+   // heap budget to 64 MiB per cache even if many textures are evicted.
+   constexpr uint64_t kHeapBytes = 4ull << 20;
+   constexpr uint32_t kMaxHeaps = 16;
+-  if (++textures_created_this_frame_ > 8 && !key.scaled_resolve &&
++  // Small follow-up loads may use the remaining space without opening
++  // a new heap outside a burst.
++  const bool burst = ++textures_created_this_frame_ > 8;
++  if ((burst || (texture_heap_ && texture_heap_offset_ < kHeapBytes)) && !key.scaled_resolve &&
+       desc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE2D && desc.DepthOrArraySize == 1) {
+     const auto allocation = device->GetResourceAllocationInfo(0, 1, &desc);
+     const uint64_t bytes = allocation.SizeInBytes;
+     if (allocation.Alignment == D3D12_DEFAULT_RESOURCE_PLACEMENT_ALIGNMENT &&
+         bytes && bytes <= kHeapBytes / 4 && bytes % allocation.Alignment == 0) {
+       if ((!texture_heap_ || bytes > kHeapBytes - texture_heap_offset_) &&
+-          texture_heap_count_ < kMaxHeaps) {
++          burst && texture_heap_count_ < kMaxHeaps) {
+         D3D12_HEAP_DESC heap = {};
+         heap.SizeInBytes = kHeapBytes;
+         heap.Properties = ui::d3d12::util::kHeapPropertiesDefault;

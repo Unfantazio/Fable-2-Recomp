@@ -72,7 +72,7 @@ def test_concurrent_edit_is_preserved(tmp_path, cache):
 @pytest.fixture
 def texture_sources(tmp_path, cache):
     sdk = tmp_path / "thirdparty/rexglue-sdk"
-    for name in tool["TEXTURE_SOURCES"]:
+    for name in (*tool["TEXTURE_SOURCES"], *tool["MEMORY_SOURCES"]):
         target = sdk / name
         target.parent.mkdir(parents=True, exist_ok=True)
         data = (ROOT / "thirdparty/rexglue-sdk" / name).read_text(encoding="utf-8")
@@ -106,6 +106,100 @@ def test_texture_overlay_refuses_local_header_edit(texture_sources):
         with tool["overlay"](sdk, texture_heaps=True):
             pytest.fail("modified header accepted")
     assert header.read_bytes() == b"local edit"
+
+
+def test_memory_overlay_isolated_and_reversible(texture_sources):
+    sdk = texture_sources
+    textures = sdk / "src/graphics/d3d12/texture_cache.cpp"
+    memory = sdk / "src/graphics/d3d12/shared_memory.cpp"
+    names = [SOURCE, *tool["TEXTURE_SOURCES"], *tool["MEMORY_SOURCES"]]
+    original = {name: (sdk / name).read_bytes() for name in names}
+    with tool["overlay"](sdk, texture_heaps=True):
+        assert b"const bool burst" not in textures.read_bytes()
+        for name in tool["MEMORY_SOURCES"]:
+            assert (sdk / name).read_bytes() == original[name]
+    with tool["overlay"](sdk, shared_memory=True):
+        assert b"burst && texture_heap_count_ < kMaxHeaps" in textures.read_bytes()
+        assert b"rex::align(size_t(8) << 20" in memory.read_bytes()
+        for name in names:
+            data = (sdk / name).read_bytes()
+            assert data != original[name] and b"\r\r\n" not in data
+    for name in names:
+        assert (sdk / name).read_bytes() == original[name]
+
+    header = sdk / "include/rex/graphics/d3d12/shared_memory.h"
+    header.write_bytes(b"edited")
+    with pytest.raises(ValueError):
+        with tool["overlay"](sdk, shared_memory=True):
+            pytest.fail("modified memory header accepted")
+    assert header.read_bytes() == b"edited"
+    for name in tool["TEXTURE_SOURCES"]:
+        assert (sdk / name).read_bytes() == original[name]
+
+
+def test_sparse_heap_mapping(texture_sources):
+    """Compile the patched allocation and offset logic with a failing mock device."""
+    compiler = shutil.which("clang++") or shutil.which("g++")
+    if not compiler:
+        pytest.skip("C++ compiler unavailable")
+    with tool["overlay"](texture_sources, shared_memory=True):
+        source = (texture_sources / "src/graphics/d3d12/shared_memory.cpp").read_text()
+    start = source.index("constexpr uint32_t kBatchBlocks")
+    end = source.index("direct_queue->UpdateTileMappings", start)
+    test = """
+using UINT = unsigned;
+using uint32_t = unsigned;
+using uint64_t = unsigned long long;
+constexpr int D3D12_HEAP_TYPE_DEFAULT = 1, D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS = 2;
+constexpr int D3D12_TILED_RESOURCE_TILE_SIZE_IN_BYTES = 65536, FALSE = 0;
+enum D3D12_TILE_RANGE_FLAGS { D3D12_TILE_RANGE_FLAG_NONE };
+struct D3D12_HEAP_DESC { uint64_t SizeInBytes; struct { int Type; } Properties; int Flags; };
+struct D3D12_TILED_RESOURCE_COORDINATE { UINT X, Y, Z, Subresource; };
+struct D3D12_TILE_REGION_SIZE { UINT NumTiles; int UseBox; };
+struct ID3D12Heap { uint64_t size; };
+#define IID_PPV_ARGS(x) x
+#define SUCCEEDED(x) (x)
+#define FAILED(x) (!(x))
+#define REXGPU_ERROR(x) ((void)0)
+struct Cache {
+    ID3D12Heap heaps[8]{};
+    ID3D12Heap *tile_batch_ = nullptr, *mapped = nullptr;
+    UINT tile_batch_used_ = 0, calls = 0, offset = 0, failures = 0;
+    constexpr int GetHeapFlagCreateNotZeroed() { return 0; }
+    constexpr void push_back(ID3D12Heap*) {}
+    constexpr bool CreateHeap(D3D12_HEAP_DESC* desc, ID3D12Heap** result) {
+        if (failures) { --failures; return false; }
+        *result = &heaps[calls++];
+        (*result)->size = desc->SizeInBytes;
+        return true;
+    }
+    constexpr bool map(UINT length_allocations) {
+        auto *device = this;
+        auto &provider = *this, &buffer_tiled_heaps_ = *this;
+        UINT length_bytes = length_allocations << 22, offset_bytes = 0;
+    """ + source[start:end] + """
+        mapped = heap;
+        offset = heap_range_start_offset;
+        return uint64_t(offset + region_size.NumTiles) * 65536 <= heap->size;
+    }
+};
+constexpr bool check() {
+    Cache c;
+    if (!c.map(1) || c.offset || c.mapped->size != (16u << 20)) return false;
+    auto *first = c.mapped;
+    if (!c.map(2) || c.offset || c.mapped == first || c.mapped->size != (8u << 20)) return false;
+    for (UINT i = 1; i < 4; ++i)
+        if (!c.map(1) || c.offset != i * 64 || c.mapped != first) return false;
+    c.failures = 1;
+    if (!c.map(1) || c.offset || c.mapped->size != (4u << 20)) return false;
+    c.failures = 2;
+    if (c.map(1)) return false;
+    return c.map(1) && !c.offset && c.mapped != first && c.calls == 4;
+}
+static_assert(check());
+"""
+    subprocess.run([compiler, "-std=c++20", "-x", "c++", "-fsyntax-only", "-"],
+                   input=test, text=True, check=True)
 
 
 def test_tile_coverage(cache):

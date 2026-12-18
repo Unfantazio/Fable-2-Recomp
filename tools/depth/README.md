@@ -51,6 +51,35 @@ same render target prewarm state on both runs. Inspect `draw_textures_ms`,
 plugin with the game closed. Keep this experiment out of packaged builds
 until long sessions, evictions and other adapters have been tested.
 
+## Optional shared memory trial
+
+Use `python tools/depth/build.py --shared-memory` for the combined depth,
+texture and D3D12 shared memory experiment. The plugin is written to
+`out/depth-textures-memory/rexgpu-xenos.dll`. Use the separate
+`--texture-heaps` build as the control. Keep the same warm cache, save,
+resolution, MSAA, frame limits and recorder level in both runs.
+
+The mapping granularity remains 4 MiB. Up to four single-block requests
+share a 16 MiB heap using different tile offsets. Only requested tiles
+are mapped. Larger requests retain exact-size heaps. A failed batch
+allocation retries at 4 MiB. The unused tail can retain up to 12 MiB.
+The upload pool for this buffer uses 8 MiB pages instead of 2 MiB.
+Larger pages can increase the memory footprint on smaller workloads.
+Small texture requests can fill a partially occupied texture heap, but
+only a burst can allocate another one. No upload or draw is skipped.
+
+For a reproducible short test, issue the following after loading the
+copied save at the same prompt with recorder level 2 enabled.
+
+```text
+pad Start 8; wait 78; pad rstick 22000 0 25; pad rstick -22000 0 25; wait 4; framedump
+```
+
+Inspect the initial scene transition and the intervals after the first
+60 swaps separately. Check `idle_ms` and `fence_wait_ms` alongside texture
+time. A long idle interval means that the command thread waited for work.
+It does not identify which guest task delayed command production.
+
 ## Capturing a slow transition
 
 Use the matching source build's host console. Enter `cvar frame_recorder 1`

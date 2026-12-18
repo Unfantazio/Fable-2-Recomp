@@ -16,6 +16,12 @@ TEXTURE_SOURCES = {
     Path("include/rex/graphics/d3d12/texture_cache.h"):
         "91953de6a70d33b01ea24d509cf6223cede0dd48af38a09876d249d4ff456440",
 }
+MEMORY_SOURCES = {
+    Path("src/graphics/d3d12/shared_memory.cpp"):
+        "59cdbfc8bf161788fc1fa6217a2a9e39648090a90db3c7e915f7b65fd4f281c6",
+    Path("include/rex/graphics/d3d12/shared_memory.h"):
+        "9a99d939c8b5f29c362c483d2c379ff80a4dd4ce1b9f46545f56807d1c70be44",
+}
 
 
 def specialize(source: str) -> str:
@@ -92,20 +98,26 @@ def temporary_source(path: Path, original: bytes, candidate: bytes):
 
 
 @contextmanager
-def overlay(sdk: Path, texture_heaps: bool = False):
+def overlay(sdk: Path, texture_heaps: bool = False, shared_memory: bool = False):
     with ExitStack() as edits:
-        if texture_heaps:
+        if texture_heaps or shared_memory:
+            sources = dict(TEXTURE_SOURCES)
+            patches = ["texture-heaps.patch"]
+            if shared_memory:
+                sources.update(MEMORY_SOURCES)
+                patches.append("shared-memory.patch")
             # Patch disposable LF copies. Never run git apply on a user's checkout.
             with tempfile.TemporaryDirectory() as tmp:
                 originals = {}
-                for name, digest in TEXTURE_SOURCES.items():
+                for name, digest in sources.items():
                     originals[name] = checked_source(sdk / name, digest)
                     copy = Path(tmp) / name
                     copy.parent.mkdir(parents=True, exist_ok=True)
                     copy.write_bytes(originals[name].replace(b"\r\n", b"\n"))
-                patch = Path(__file__).with_name("texture-heaps.patch").read_bytes()
-                subprocess.run(["git", "apply", "--no-index", "-"], cwd=tmp,
-                               input=patch.replace(b"\r\n", b"\n"), check=True)
+                for patch_name in patches:
+                    patch = Path(__file__).with_name(patch_name).read_bytes()
+                    subprocess.run(["git", "-c", "core.autocrlf=false", "apply", "--no-index", "-"],
+                                   cwd=tmp, input=patch.replace(b"\r\n", b"\n"), check=True)
                 for name, original in originals.items():
                     candidate = (Path(tmp) / name).read_bytes()
                     edits.enter_context(temporary_source(sdk / name, original, candidate))
@@ -115,18 +127,21 @@ def overlay(sdk: Path, texture_heaps: bool = False):
         yield
 
 
-def build(root: Path, texture_heaps: bool = False) -> Path:
+def build(root: Path, texture_heaps: bool = False, shared_memory: bool = False) -> Path:
     """Use a configured release build. Restore the stock SDK after copying the DLL."""
     sdk = root / "thirdparty/rexglue-sdk"
     tree = root / "out/build/runtime-sdk"
     if not (tree / "CMakeCache.txt").is_file():
         raise FileNotFoundError("Run build.cmd -release fable_2 first")
-    target = root / "out" / ("depth-textures" if texture_heaps else "depth") / "rexgpu-xenos.dll"
+    variant = "depth-textures" if texture_heaps else "depth"
+    if shared_memory:
+        variant = "depth-textures-memory"
+    target = root / "out" / variant / "rexgpu-xenos.dll"
     target.parent.mkdir(parents=True, exist_ok=True)
     command = ["cmake", "--build", str(tree), "--target", "rexgpu-xenos", "--config", "Release"]
     compiled = False
     try:
-        with overlay(sdk, texture_heaps):
+        with overlay(sdk, texture_heaps, shared_memory):
             compiled = True
             subprocess.run(command, cwd=root, check=True)
             shutil.copy2(sdk / "out/win-amd64/rexgpu-xenos.dll", target)
@@ -140,4 +155,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--texture-heaps", action="store_true",
                         help="Also test bounded D3D12 heaps for small texture bursts")
-    print(build(ROOT, parser.parse_args().texture_heaps))
+    parser.add_argument("--shared-memory", action="store_true",
+                        help="Include texture heaps and batch sparse D3D12 memory allocations")
+    args = parser.parse_args()
+    print(build(ROOT, args.texture_heaps, args.shared_memory))
