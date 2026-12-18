@@ -326,3 +326,48 @@ VSync, scale and tearing flag in a matching release 1.6.1 copy via console.
 That release does not expose the disable_msaa cvar. The installed launcher
 detected GOTY and saved the same profile. Launcher configuration tests
 and 21 targeted Python tests passed. Vulkan and Linux UI remain untested.
+
+## Scaled depth clear experiment (2026-12-18)
+
+Compared fork `9bea2ea` with upstream `5162170`. Both pin SDK `bc85af4`.
+The original D3D12 TryForwardClearThrough4xView already handles unscaled
+clears. It rejects scaled draws. The optional build in `tools/depth`
+extends the existing checks to a narrow 2x case. It requires a depth-only
+zero clear that replaces all stencil bits with zero, exact nondegenerate
+rectangle corners, matching depth base, and whole rows from the origin
+through the full pitch. The fallback handles partial rows and color writes.
+
+At 1120x720 guest size, 2x scale, 2x scene MSAA and 2560x1440 output,
+two 4x clear views covered 560x720 and 280x176 guest pixels. The first
+mapped to 1,260 tiles starting at tile 1,008 and wrapped at 2,048, producing
+two ownership ranges. The second mapped to 154 tiles from tile 630.
+Forwarding both replaced three transfer ranges with two direct clears.
+The 480-pixel clear in a 520-pixel pitch stayed on the original path.
+
+| Short run | Sampled frames | Depth ranges | Transfer batches | Transfer ms | Clear ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Stock decisions | 20 | 13 | 11 | 2.428 | 0.022 |
+| Candidate 1 | 32 | 10 | 9 | 1.709 | 0.040 |
+| Candidate 2 | 16 | 10 | 9 | 1.737 | 0.041 |
+| Candidate 3 | 21 | 10 | 9 | 1.681 | 0.039 |
+
+Medians use queue timestamps and ownership records for sampled frames
+with both HDR tiles and a swap. The baseline also classified eligible
+draws for tracing but retained the stock GPU operations. Matching frame
+numbers and both HDR draw counts left 8, 8 and 13 pairs respectively.
+Median combined transfer and clear cost fell by 0.679, 0.695 and 0.707 ms
+in those subsets. Clocks differed across runs. These are stage timings.
+
+In a separate photo-mode check, toggling `edram_forward_4x_clears` off,
+on and off produced five 2560x1440 captures. No obvious missing geometry
+or shadows appeared in the previews. Mean absolute RGB differences across
+switches were 1.44 and 1.21 levels out of 255, compared with 1.76 and
+1.36 within each mode. Snow and other moving content prevent an exact
+comparison. No captures or game files are included.
+
+The separate uninstrumented build loaded the copied save. Ten targeted
+tests passed, including SDK restoration and edit protection. A 75 C stop
+threshold ended the timing runs before sustained gameplay, with telemetry
+up to 75.69 C. Loading stalls remain. Power savings, frame delivery,
+shadow and stencil correctness across scenes, and long-run stability are
+open. The installed 1.6.1 runtime uses a different SDK and was left intact.

@@ -21,7 +21,8 @@
   - The direct HDR shader trial is inapplicable at 2x. The SDK requires unscaled rendering for that path.
   - [x] Record queue timestamps for both HDR tiles and copy regions, separating submission gaps.
   - [x] Measure D3D12 depth and color target transfers, clears and shared-memory copies separately in short samples.
-  - [ ] Identify redundant depth transfers by source, destination and overwrite coverage. Verify stencil, shadows and temporal effects before skipping any transfer.
+  - [x] Trace depth ownership and identify the three ranges replaced by two full-row zero clears in the sampled scene.
+  - [ ] Validate the isolated 2x experiment against stock depth and stencil data, including the EDRAM wrap, shadow edges, other levels and temporal effects. Keep the default runtime unchanged pending verification.
   - [ ] Compare power and pacing at 60 FPS over sustained gameplay within the user's thermal budget.
   - [ ] Verify which scaled resolve dispatches dominate and compare any changes with stock images at matched clocks.
   - [ ] Check physical tearing and pacing on the laptop display with and without swap-chain VRR.
