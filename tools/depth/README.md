@@ -4,6 +4,13 @@ This opt-in experiment targets the Windows source build with ReXGlue
 `bc85af4`. Keep the stock game installation and SDK pin unchanged.
 Do not mix this DLL with packaged 1.6.1 or a different runtime revision.
 
+At 2x scale the experiment forwards eligible zero depth and stencil
+clears through a 4x view. Full tile rows are supported. A row may also
+end one whole tile short of its pitch if the owner is a single-sample
+D24FS8 target. The SDK uses the exact clear rectangle to exclude covered
+pixels from ownership transfers. The code never widens the clear into
+the remaining column. Other scaled cases use the original draw path.
+
 1. Build the matching release with `build.cmd -release fable_2`.
 2. From the same developer shell run `python tools/depth/build.py`.
    Run it without concurrent builds or SDK edits. It temporarily modifies

@@ -1,6 +1,7 @@
 """Check the opt-in depth build without touching the live SDK or game."""
 from pathlib import Path
 import runpy
+import shutil
 import subprocess
 
 import pytest
@@ -66,3 +67,48 @@ def test_concurrent_edit_is_preserved(tmp_path, cache):
         with tool["overlay"](tmp_path / "thirdparty/rexglue-sdk"):
             cache.write_bytes(b"work in progress")
     assert cache.read_bytes() == b"work in progress"
+
+
+def test_tile_coverage(cache):
+    """Compile the actual injected geometry check against boundary cases."""
+    compiler = shutil.which("clang++") or shutil.which("g++")
+    if not compiler:
+        pytest.skip("C++ compiler unavailable")
+    source = tool["specialize"](cache.read_text(encoding="utf-8"))
+    start = source.index("const uint32_t tile_width", source.index("// A scaled zero clear"))
+    end = source.index("for (uint32_t i = 0;", start)
+    test = """
+using uint32_t = unsigned;
+namespace xenos {
+constexpr unsigned kEdramTileWidthSamples = 80, kEdramTileHeightSamples = 16;
+enum class MsaaSamples { k1X, k2X };
+enum class DepthRenderTargetFormat { kD24FS8, kD24S8 };
+}
+using namespace xenos;
+constexpr bool accepts(int w, unsigned pitch_pixels, int h = 512, int x = 0,
+                       MsaaSamples samples = MsaaSamples::k1X,
+                       DepthRenderTargetFormat format = DepthRenderTargetFormat::kD24FS8) {
+    const int rect[] = {x, 0, w, h};
+    const unsigned view_pitch_tiles = (pitch_pixels + 39) / 40;
+    struct { unsigned surface_pitch; } rb_surface_info{pitch_pixels};
+    struct Key {
+        MsaaSamples msaa_samples;
+        DepthRenderTargetFormat depth;
+        constexpr auto GetDepthFormat() const { return depth; }
+    };
+    struct { Key key; } targets[] = {{{samples, format}}};
+    """ + source[start:end] + """
+    return true;
+}
+static_assert(accepts(480, 480));
+static_assert(accepts(480, 520));
+static_assert(accepts(120, 160));
+static_assert(!accepts(480, 560));
+static_assert(!accepts(479, 520));
+static_assert(!accepts(480, 520, 511));
+static_assert(!accepts(480, 520, 512, 1));
+static_assert(!accepts(480, 520, 512, 0, MsaaSamples::k2X));
+static_assert(!accepts(480, 520, 512, 0, MsaaSamples::k1X, DepthRenderTargetFormat::kD24S8));
+"""
+    subprocess.run([compiler, "-std=c++17", "-x", "c++", "-fsyntax-only", "-"],
+                   input=test, text=True, check=True)

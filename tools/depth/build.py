@@ -26,12 +26,18 @@ def specialize(source: str) -> str:
         targets[0].key.base_tiles != regs.Get<reg::RB_DEPTH_INFO>().depth_base) {
       return false;
     }
-    // Require an exact rectangle starting at the origin and spanning complete
-    // rows of 4x EDRAM tiles. No partly covered samples or unused pitch columns.
+    // A scaled zero clear may also cover whole tiles with one untouched
+    // column at the end of each row. Let the ownership code preserve that
+    // column using the clear rectangle as its transfer cutout.
     const uint32_t tile_width = xenos::kEdramTileWidthSamples / 2;
     const uint32_t tile_height = xenos::kEdramTileHeightSamples / 2;
-    if (rect[0] || rect[1] || uint32_t(rect[2]) != view_pitch_tiles * tile_width ||
-        uint32_t(rect[3]) % tile_height || uint32_t(rect[2]) != rb_surface_info.surface_pitch) {
+    const uint32_t pitch = view_pitch_tiles * tile_width;
+    const uint32_t width = uint32_t(rect[2]);
+    const bool full = width == pitch && width == rb_surface_info.surface_pitch;
+    const bool padded = width + tile_width == pitch &&
+                        targets[0].key.msaa_samples == xenos::MsaaSamples::k1X &&
+                        targets[0].key.GetDepthFormat() == xenos::DepthRenderTargetFormat::kD24FS8;
+    if (rect[0] || rect[1] || uint32_t(rect[3]) % tile_height || (!full && !padded)) {
       return false;
     }
     for (uint32_t i = 0; i < 4; ++i) {
