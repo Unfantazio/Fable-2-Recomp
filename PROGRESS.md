@@ -472,3 +472,50 @@ longer runs stopped at the 75 C threshold (highest sample 75.56 C, one
 159.77 W reading). The final run ended at 72.88 C, peak 110.31 W. Short
 samples do not establish thermal savings, physical display pacing, visual
 equivalence across scenes or sustained 60 FPS. Test files were restored.
+
+## Texture creation during the first scene (2026-12-18)
+
+Compared fork `6ac5479` with upstream `5162170` and SDK `bc85af4`.
+The SDK already batches shared memory ranges and skips unchanged uploads.
+Its D3D12 texture cache calls CreateCommittedResource for each new texture.
+The optional `tools/depth/build.py --texture-heaps` build adds bounded,
+non-overlapping placements for small texture bursts over the depth trial.
+Default builds and the SDK pin are unchanged.
+
+Five AC runs used the copied save, 60/60 caps, VSync on, DXGI tearing
+disallowed, 1120x720 at 2x scale (2240x1440), 2x scene MSAA, 2560x1440
+output and a warm render target cache. All used SDK recorder level 2.
+Numbers are CPU milliseconds in the first 1599-draw guest swap interval.
+
+| D3D12 path | Additional timers | Texture zone | Render targets | Frame |
+| --- | --- | ---: | ---: | ---: |
+| Upstream operations | Yes | 70.674 | 12.806 | 106.679 |
+| Depth trial | Yes | 64.016 | 0.458 | 88.447 |
+| Depth plus placement | Yes | 34.662 | 0.405 | 58.409 |
+| Depth trial | No | 60.903 | 0.441 | 84.363 |
+| Depth plus placement | No | 34.332 | 0.381 | 54.823 |
+
+The upstream run restored 38 render targets and issued 1544 texture
+requests. Both instrumented depth runs restored 44 targets and issued
+1538 requests. Use the depth pairs to isolate the placement change.
+Local timers in CreateTexture measured 149 calls in both, falling from
+42.907 to 13.317 ms. The candidate placed 131 textures and opened five
+heaps in that frame. Batched shared memory requests took 19.078 and
+19.521 ms, including 0.834 and 0.918 ms copying about 29.6 MiB.
+Committing prepared loads took 0.481 and 0.452 ms, including 0.354 and
+0.325 ms recording conversion work. Nested times overlap. These timings
+exclude the GPU execution cost of conversion.
+
+In the two runs without extra timers the next 53 intervals had medians
+of 16.793 and 16.723 ms and p95 of 36.465 and 37.880 ms respectively.
+The transition improved in both pairs. Sustained pacing remains open.
+Four photo previews showed no obvious missing textures. Camera motion
+and snow preclude pixel equivalence. The temperature guard stayed at
+75 C. Highest sampled temperature and power across runs were 73.50 C
+and 116.46 W. No thermal savings established.
+
+Thirteen targeted tests passed. Release builds succeeded with SDK
+warnings. Verified restoration of the test executable, DLLs and settings,
+and a clean SDK checkout. The installed 1.6.1 game was untouched. Check
+VRAM retention, long sessions, other hardware and visual parity before
+enabling this path by default.

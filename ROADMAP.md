@@ -19,7 +19,9 @@
   - [ ] Verify sustained 60 displayed FPS on AC after warm-up with camera movement.
   - [x] Reproduce the first heavy frame after the loading video and split its CPU time by SDK zone.
   - [x] Expose the SDK render target prewarm option in compatible D3D12 launchers and verify cache reuse.
-  - [ ] Split first-frame texture requests into resource creation, guest memory upload and conversion. Check shorter hitches and separate loading idle time from gameplay.
+  - [x] Separate resource creation, guest memory requests and conversion command recording on the first heavy frame. Compare CPU costs with bounded D3D12 texture heaps.
+  - [ ] Measure sparse shared memory allocation and upload buffer growth in the remaining texture request time. Check shorter hitches separately from loading idle time.
+  - [ ] Validate placement under memory pressure, eviction, cache resets, different scenes and adapters before considering it for the default build.
   - The direct HDR shader trial is inapplicable at 2x. The SDK requires unscaled rendering for that path.
   - [x] Record queue timestamps for both HDR tiles and copy regions, separating submission gaps.
   - [x] Measure D3D12 depth and color target transfers, clears and shared-memory copies separately in short samples.
