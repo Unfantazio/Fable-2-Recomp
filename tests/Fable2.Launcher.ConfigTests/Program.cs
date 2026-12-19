@@ -57,6 +57,25 @@ try
     Require(windowed["fullscreen"] == "false" && windowed["vsync"] == "false", "windowed/vsync failed");
     Require(!windowed.ContainsKey(GraphicsSettings.AllowTearingKey), "non-D3D12 save changed tearing");
     Require(!windowed.ContainsKey(GraphicsSettings.PrewarmKey), "unexpected prewarm setting");
+    Require(!windowed.ContainsKey(GraphicsSettings.FreshFramesKey), "unexpected frame pacing setting");
+    string runtime = Path.Combine(testDirectory, "rexruntime.dll");
+    Require(!GraphicsSettings.HasFreshFramesOption(testDirectory), "missing runtime accepted");
+    File.WriteAllText(runtime, "d3d12_prefer_fresh_frames_extra\0");
+    Require(!GraphicsSettings.HasFreshFramesOption(testDirectory), "partial pacing match accepted");
+    File.WriteAllText(runtime, new string('x', 65530) + "d3d12_prefer_fresh_frames\0");
+    Require(!GraphicsSettings.HasFreshFramesOption(testDirectory), "missing matching plugin accepted");
+    File.WriteAllText(Path.Combine(testDirectory, "rexgpu-xenos.dll"), "d3d12_prefer_fresh_frames\0");
+    Require(GraphicsSettings.HasFreshFramesOption(testDirectory), "missed split pacing name");
+    foreach (bool enabled in new[] { true, false })
+    {
+        var options = GraphicsSettings.Create("1440p", "2", "5", "none", "borderless", true,
+                                              "60", "60", true, false, enabled);
+        LauncherConfigFile.WriteValues(configPath, options, GraphicsSettings.ManagedKeys);
+        var saved = LauncherConfigFile.ReadValues(configPath);
+        Require(saved[GraphicsSettings.FreshFramesKey] == (enabled ? "true" : "false"), "pacing toggle lost");
+        Require(saved["vsync"] == "true" && saved[GraphicsSettings.AllowTearingKey] == "false" &&
+                saved["frame_limit"] == "60" && saved["host_frame_limit"] == "60", "60/60 sync changed");
+    }
     string plugin = Path.Combine(testDirectory, "rexgpu-xenos.dll");
     Require(!GraphicsSettings.HasPrewarmOption(testDirectory), "missing plugin accepted");
     File.WriteAllText(plugin, "rt_pipeline_prewarm_extra\0");

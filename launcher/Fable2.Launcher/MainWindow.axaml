@@ -222,6 +222,18 @@
                               Checked="SettingChanged" Unchecked="SettingChanged" />
                   </Grid>
                 </Border>
+                <Border x:Name="FreshFramesPanel" Background="#222F4941" CornerRadius="8"
+                        Padding="14,10" Margin="0,8,0,0" IsVisible="False">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <StackPanel>
+                      <TextBlock x:Name="FreshFramesLabel" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      <TextBlock x:Name="FreshFramesDescription" TextWrapping="Wrap"
+                                 FontSize="12" Foreground="{StaticResource MutedTextBrush}" Margin="0,2,0,0" />
+                    </StackPanel>
+                    <CheckBox x:Name="FreshFramesCheck" Grid.Column="1"
+                              Checked="SettingChanged" Unchecked="SettingChanged" />
+                  </Grid>
+                </Border>
                 <Border x:Name="PrewarmPanel" Background="#222F4941" CornerRadius="8"
                         Padding="14,10" Margin="0,8,0,0" IsVisible="False">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">

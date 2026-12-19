@@ -257,6 +257,11 @@
   en = Relative to fable_2.exe, or a full path.
   pt-br = Relativa ao fable_2.exe, ou um caminho completo. (credit: Matheus Lima)
 
+[Launcher_DescriptionFreshFrames]
+  en = Prioritize new game frames over repeated UI redraws. Requires both FPS limits at 60, VSync and Prevent tearing.
+  ru-ru = Отдавать приоритет новым кадрам игры при перерисовке интерфейса. Включите вертикальную синхронизацию, защиту от разрывов и оба ограничителя на 60 кадров/с.
+  pt-br = Prioriza novos quadros do jogo em vez de redesenhar a interface. Requer os dois limites em 60 FPS, VSync e prevenção de cortes de imagem.
+
 [Launcher_DescriptionPrewarm]
   en = Learns which render targets and pipelines the game uses. The next launch may take longer and use more VRAM to reduce pauses when entering a scene.
   ru-ru = Запоминает используемые буферы и конвейеры рендеринга. Со следующего запуска игра может загружаться дольше и занимать больше видеопамяти, чтобы сократить паузы при входе в сцену.
@@ -455,6 +460,11 @@
 
 [Launcher_LabelPubgameMouseCursor]
   en = Mouse cursor at pub game tables
+
+[Launcher_LabelFreshFrames]
+  en = Prefer new frames (experimental)
+  ru-ru = Приоритет новых кадров (экспериментально)
+  pt-br = Priorizar novos quadros (experimental)
 
 [Launcher_LabelPrewarm]
   en = Preload D3D12 render targets

@@ -117,3 +117,27 @@ Each row covers one guest swap interval. At level 2 the draw subzones
 are excluded from `draw_ms`. Compare frames with the same draw count and
 recorder level. `present_ms` can overlap the command thread. These CPU
 timings do not measure display intervals or individual GPU transfers.
+
+## Optional 60/60 presentation experiment
+
+After the matching release build, run
+`python tools/depth/build.py --host-pacing --streaming` in the same developer
+shell. Copy both `rexruntime.dll` and `rexgpu-xenos.dll` from
+`out/host-pacing-streaming` into an isolated copy of that build. Keep the
+original pair for rollback. The streaming switch includes the GPU trials
+above. Omit it for pacing alone in `out/host-pacing`.
+
+Use the fork launcher with D3D12, VSync, Prevent tearing and both limits
+set to 60. Enable **Prefer new frames (experimental)**. The launcher
+looks for the option in both DLLs. Verify `cvar d3d12_prefer_fresh_frames`
+in the game console. Leave explicit vblank pacing off. Uncheck the option
+to restore upstream pacing. Restore both DLLs to undo the GPU trials too.
+
+The runtime wakes a pending UI paint when a guest image arrives and tracks
+the acquired submission. A repaint of the same image must wait two frame
+periods after the last image change. A 60 Hz deadline with half a period
+of jitter allowance bounds the average rate. The VSync gate still applies.
+When Windows reports a higher refresh rate incompatible with 60 Hz,
+the automatic guest limiter uses its existing software timer even if
+the measured vblank rate briefly appears compatible. Explicit vblank
+requests and unknown display modes retain the SDK fallback.

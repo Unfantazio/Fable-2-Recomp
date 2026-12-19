@@ -804,3 +804,55 @@ Builds succeeded with SDK warnings. Previews had different camera poses
 and no obvious missing textures. All three logs contained the same two
 missing update device errors. SDK sources, the test runtime, plugin,
 host and settings were restored. The installed game was untouched.
+
+## 60/60 presentation and repeated images (2026-12-20)
+
+Compared himdo 5162170, SDK bc85af4, with fork 284f1ff plus the optional
+pacing patches. The original SDK already has guest pacing, a VSync gate
+and a host cap. To isolate presentation, the control used the original
+presenter and limiter with the same fork host, shortened transition wait,
+streaming plugin changes and warm cache. All runs used AC power, D3D12,
+60/60, VSync on, tearing disallowed and the same graphics settings.
+The existing 1120x720 scene at 2x scale gives 2240x1440 internally,
+with 2x MSAA and 2560x1440 output.
+
+Local probes tagged each guest publication, read its ID from the acquired
+mailbox slot and logged gate decisions, Present results and DXGI counters.
+Frame 0 was the first 1599-draw frame after loading. The same scripted
+stick sweep was used for each run. Count successful calls by gate entry
+time from publication 20 up to but excluding 121 (about 1.68 seconds).
+Intervals below use the timestamps after Present returned.
+
+| Pacing | Guest/s | Present/s | Unique IDs / 101 | Repeats | p95 / max ms | Gaps >25 ms | Peak °C / W |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Upstream | 60.01 | 55.26 | 84 | 9 | 27.27 / 31.71 | 17 | 70.44 / 113.00 |
+| Option off | 60.02 | 55.86 | 76 | 18 | 27.06 / 33.56 | 16 | 73.78 / 117.32 |
+| Option on | 60.01 | 60.01 | 101 | 0 | 17.17 / 17.88 | 0 | 71.62 / 122.16 |
+
+In the upstream window, 11 missed IDs were rejected twice by the host
+limiter, four by both gates and two were never acquired. Repaints could
+consume slots before fresh images arrived. The new option wakes a pending
+UI paint, favors a changed submission and bounds time credit at 60 Hz.
+The VSync gate remains in place. The first wake trial alone exceeded the
+guest target. The SDK resets the software schedule on vblank pacing.
+While Windows reported a 165 Hz mode, the automatic limiter also saw
+estimated rates of 58.86 to 62.99 Hz that passed its exact-match test.
+The new check rejects these matches on incompatible higher refresh modes.
+The trials do not isolate the effect of this check from run variation.
+
+The transition is still uneven. In intervals 1 through 120, the enabled
+probe had five guest intervals above 25 ms versus one with the option off.
+The release pair built with --host-pacing --streaming, without probes,
+ran at 59.99 guest FPS over intervals 20 through 120 (17.93 ms maximum).
+It averaged 57.49 over intervals 1 through 120. Frames 0 and 1 took
+64.46 and 53.22 ms, including 46.06 ms waiting for a fence in frame 1.
+Peak readings were 71.34 °C and 109.18 W. Test cutoff was 75 °C. Starting
+temperatures differed. No thermal improvement or sustained rate is claimed.
+
+Release builds passed with warnings, as did launcher configuration tests
+and 17 focused Python tests including compiled limiter checks. Both DLLs
+contained the option key. The game console confirmed the enabled setting.
+Preview images showed no obvious missing geometry or textures. Poses
+differed. Scanout, tearing, image parity, long sessions, game logic and
+other displays remain unverified. Keep the option disabled by default.
+SDK and isolated test files were restored. No installed files changed.

@@ -39,6 +39,7 @@ public partial class MainWindow : Window
     private string? _gameDirectory;
     private string? _executableDirectory;
     private bool _hasPrewarmOption;
+    private bool _hasFreshFramesOption;
     private bool? _hasTransitionWaitOption;
     private bool _loading = true;
 
@@ -233,6 +234,8 @@ public partial class MainWindow : Window
         TearingDescription.Text = Localization.GetText("Launcher_DescriptionPreventTearing");
         PrewarmLabel.Text = Localization.GetText("Launcher_LabelPrewarm");
         PrewarmDescription.Text = Localization.GetText("Launcher_DescriptionPrewarm");
+        FreshFramesLabel.Text = Localization.GetText("Launcher_LabelFreshFrames");
+        FreshFramesDescription.Text = Localization.GetText("Launcher_DescriptionFreshFrames");
         InternalScaleDescription.Text = Localization.GetText("Launcher_DescriptionInternalScale");
         HostKeyToGuestInputLabel.Text = Localization.GetText("Launcher_FieldHostKeyToGuestInput");
         AddBindingButton.Content = Localization.GetText("Launcher_ButtonAddBinding");
@@ -605,6 +608,7 @@ public partial class MainWindow : Window
             ? AppContext.BaseDirectory : _gameDirectory;
         GamePathText.Text = _gameDirectory;
         _hasPrewarmOption = OperatingSystem.IsWindows() && GraphicsSettings.HasPrewarmOption(_executableDirectory);
+        _hasFreshFramesOption = OperatingSystem.IsWindows() && GraphicsSettings.HasFreshFramesOption(_executableDirectory);
         _hasTransitionWaitOption = null;
         RefreshLocaleMenu();
         LauncherState.SaveGameDirectory(_gameDirectory);
@@ -713,6 +717,7 @@ public partial class MainWindow : Window
             VsyncCheck.IsChecked = ParseBool(GetValue("vsync", "true"), true);
             PreventTearingCheck.IsChecked = !ParseBool(GetValue(GraphicsSettings.AllowTearingKey, "true"), true);
             PrewarmCheck.IsChecked = ParseBool(GetValue(GraphicsSettings.PrewarmKey, "false"), false);
+            FreshFramesCheck.IsChecked = ParseBool(GetValue(GraphicsSettings.FreshFramesKey, "false"), false);
 
         }
         finally { _loading = false; }
@@ -754,7 +759,8 @@ public partial class MainWindow : Window
             VsyncCheck.IsChecked == true, SelectedTag(FrameLimitCombo) ?? "0",
             SelectedTag(HostFrameLimitCombo) ?? "0",
             IsD3D12Selected() ? PreventTearingCheck.IsChecked == true : null,
-            IsD3D12Selected() && _hasPrewarmOption ? PrewarmCheck.IsChecked == true : null);
+            IsD3D12Selected() && _hasPrewarmOption ? PrewarmCheck.IsChecked == true : null,
+            IsD3D12Selected() && _hasFreshFramesOption ? FreshFramesCheck.IsChecked == true : null);
         // The renderer is the gpu_plugin cvar: the combo's tag, quoted like the
         // other string cvals (toml++ rejects a bare word and the SDK would
         // discard the whole of fable_2.toml over it).
@@ -853,6 +859,9 @@ public partial class MainWindow : Window
     {
         TearingPanel.IsVisible = IsD3D12Selected();
         PrewarmPanel.IsVisible = IsD3D12Selected() && _hasPrewarmOption;
+        FreshFramesPanel.IsVisible = IsD3D12Selected() && _hasFreshFramesOption;
+        FreshFramesCheck.IsEnabled = VsyncCheck.IsChecked == true && PreventTearingCheck.IsChecked == true &&
+                                     SelectedTag(FrameLimitCombo) == "60" && SelectedTag(HostFrameLimitCombo) == "60";
         int scale = int.TryParse(SelectedTag(RenderScaleCombo), NumberStyles.Integer,
             CultureInfo.InvariantCulture, out int parsedScale) ? parsedScale : 1;
         InternalResolutionText.Text = $"Scene (16:9) {1120 * scale:N0} × {720 * scale:N0}";
