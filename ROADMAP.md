@@ -21,7 +21,9 @@
   - [x] Expose the SDK render target prewarm option in compatible D3D12 launchers and verify cache reuse.
   - [x] Separate resource creation, guest memory requests and conversion command recording on the first heavy frame. Compare CPU costs with bounded D3D12 texture heaps.
   - [x] Measure sparse allocations and upload pool requests, test batching and separate the scene transition from a short camera sweep.
-  - [ ] Trace guest command production during the 30–33 ms idle gaps just after video playback. Check the memory trial under low VRAM and extended streaming.
+  - [x] Trace command production across the five transition stalls and compare the opt-in shorter queue wait at a guest limit of 60.
+  - [ ] Compare the adjacent frame with 1925 vs 1847 draws, verify transition timing and isolate the remaining texture spikes before enabling the shorter wait by default.
+  - [ ] Check the memory trial under low VRAM and extended streaming.
   - [ ] Validate placement under memory pressure, eviction, cache resets, different scenes and adapters before considering it for the default build.
   - The direct HDR shader trial is inapplicable at 2x. The SDK requires unscaled rendering for that path.
   - [x] Record queue timestamps for both HDR tiles and copy regions, separating submission gaps.

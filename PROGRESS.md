@@ -567,3 +567,57 @@ visual parity and long-term memory use remain unverified. The instrumented
 combined run stopped at 75.00 C after its dump. The final run peaked at
 73.94 C and 112.76 W. No cooling benefit established. The test executable,
 plugins and settings were restored and the installed 1.6.1 was untouched.
+
+## Guest queue stalls during the loading transition (2026-12-20)
+
+Compared fork `879249c` with himdo `5162170` and SDK `bc85af4`.
+Upstream already checks the queue again on timeout. A local sampling
+build found the world thread inside the blocking wait at 0x8235DB30
+in 157/157 samples from seven long gaps between render loop calls.
+The render thread was in the queue polling path in 137/157 samples.
+These are guest CPU samples, separate from the command processor trace.
+The video end log has a 300 ms grace period, so it cannot date this
+transition precisely.
+
+New opt-in **Advanced Options → Patches → Shorter transition wait (60 FPS)**
+(`[patches] shorten_transition_wait` in `fable2_config.toml`, default false).
+The launcher checks the executable for the option. The world thread
+marks only the wait under the call at 0x822C20A8 at guest limit 60.
+For empty queue 1 with the observed 33.33 ms timeout, the render hook
+takes the existing final check after 2.08 ms. It leaves the lock, clock,
+pending commands, other queues and rendering settings alone. The wait
+can occur outside this scene. Disable the option to restore stock polling.
+
+Two warm AC runs used the same Release executable, copied save, camera
+inputs and combined D3D12 memory trial. Guest and host caps were 60,
+VSync on, tearing disallowed, prewarm on, recorder level 2. The previous
+upstream plugin run provides context only. Scene settings were unchanged
+(1120x720 at 2x gives 2240x1440, 2x MSAA, 2560x1440 output).
+Interval 0 is the first 1599-draw frame. Intervals 3–7 each had 1987
+draws. Rates and percentiles below cover all recorded guest swaps after
+interval 0. They do not measure displayed frames.
+
+| Path | Interval 0 ms | 3–7 ms | 3–7 idle ms | Samples | Swaps/s | p95 ms | Max ms | >25 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Earlier upstream plugin | 104.582 | 30.322–39.375 | 17.750–32.212 | 126 | 56.90 | 27.400 | 39.375 | 8 |
+| Option off | 54.837 | 36.655–38.742 | 29.501–32.435 | 126 | 56.86 | 21.447 | 38.742 | 6 |
+| Option on | 63.295 | 15.499–19.499 | 0.000 | 127 | 59.49 | 17.260 | 25.954 | 1 |
+
+A separate instrumented pair also showed the five stalls shrinking
+(36.399–39.125 to 11.773–19.679 ms). In the Release pair the first
+frame got slower, including 30.471 vs 41.946 ms in texture preparation.
+Interval 25 with the option on spent 18.031 of 25.954 ms there.
+After the first 60 intervals, both windows lasted about 1.1 s and
+averaged 60.00 vs 59.99 swaps/s. Peak GPU readings were 70.44 vs
+72.09 C and 104.52 vs 105.97 W. No cooling benefit established.
+
+Matching draw counts in intervals 3–7 do not establish parity. Interval
+2 differed (1925 vs 1847 draws) in the Release pair. Check that adjacent
+frame and game timing before changing defaults. No sustained display,
+tearing, script, physics, cutscene or cross-adapter validation yet.
+
+Release and launcher built with warnings. Launcher config checks and
+79 selected Python tests passed. A local isolated check exercised the
+hook conditions with synthetic register values and limits. Both game
+logs had the same two missing update device messages. Test settings,
+plugin and executable were restored. Installed 1.6.1 was unchanged.
