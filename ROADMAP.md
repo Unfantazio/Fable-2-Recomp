@@ -24,7 +24,9 @@
   - [x] Trace command production across the five transition stalls and compare the opt-in shorter queue wait at a guest limit of 60.
   - [x] Measure individual texture creations during the camera sweep and compare bounded streaming allocation with the shared memory control.
   - [x] Measure direct queue execution and CPU wake-up time at the first post-load fence. Reject early submission after two slower trials.
-  - [ ] Reproduce the 46.969 ms outlier with time-aligned GPU clocks and per-pass timestamps. Check the first four frames without changing frame sync or power policy.
+  - [x] Align clock readings with GPU list and copy markers across the first four frames without changing frame sync or power policy.
+  - [ ] Reproduce the 46.969 ms fence outlier with low-overhead telemetry. Check for driver contention without rapid NVAPI polling.
+  - [ ] Compare host frame limiting and VSync gate decisions with guest swaps and DXGI presentation gaps under the same time window.
   - [ ] Lock the camera pose for image checks and investigate 1925 vs 1847 draws at interval 2. Verify transition timing before enabling the shorter wait by default.
   - [ ] Check late texture fallback after the 64-frame window and reproduce the intermittent 18 ms spike before claiming it is fixed.
   - [ ] Check the memory trial under low VRAM and extended streaming.

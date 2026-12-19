@@ -740,3 +740,67 @@ change and restored the SDK, plugin, host and test configuration.
 The 16 existing targeted tests passed after rollback. Previews showed
 no obvious missing textures, but the views differed. No quest, display
 tearing, sustained FPS or full visual validation. Keep frame sync on.
+
+## GPU clocks and presentation across the first scene (2026-12-20)
+
+Compared fork `28a9197` with himdo `5162170` and ReXGlue `bc85af4`.
+Upstream already provides guest frame recording, frame-start GPU sync
+and a host VSync gate. Local diagnostic builds added D3D12 timestamps
+at list boundaries and before copies. Direct queue clock calibration
+aligned them with CPU performance counter samples around clock queries
+and after DXGI Present calls. No power policy or rendering change shipped.
+
+Three short AC runs used the fork executable with a copied save, identical
+camera commands, 60/60 caps, VSync and frame sync on, DXGI tearing
+disallowed, prewarm enabled and recorder level 2. The reference used
+the upstream GPU path with the shorter transition wait off. Both fork
+runs used streaming and the shorter wait. The scene remained 1120x720
+at 2x scale (2240x1440), 2x MSAA, 2560x1440 output.
+
+Time zero is the first GPU list of the 1599-draw frame. The first two
+clock columns use NVML. The cutoff is the first sample outside the last
+390–420 MHz band before the scene. The fence is in the following guest
+interval. Rates and p95 cover guest intervals 1–120, excluding interval 0.
+
+| Run | Low band ended (s) | MHz at start | Interval 0 ms | Fence ms | Swaps/s | p95 ms | >25 ms | Peak C | Peak W |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Upstream GPU path | -1.138 | 675 | 87.066 | 18.595 | 55.07 | 32.381 | 10 | 73.97 | 111.72 |
+| Fork, extra NVAPI polling | -1.664 | 780 | 53.853 | 16.910 | 57.76 | 17.373 | 2 | 72.25 | 109.46 |
+| Fork, NVML only | -2.952 | 720 | 50.042 | 17.475 | 59.99 | 17.209 | 0 | 73.66 | 111.04 |
+
+The low band preceded scene rendering in all three traces. NVML samples
+were about 4.5–5.5 ms apart, but reported clocks often changed only
+every 250 ms. The second run also read the current graphics clock via
+[NVIDIA NVAPI](https://github.com/NVIDIA/nvapi/blob/main/nvapi.h).
+Its last low band ended 1.867 s before the scene. NVAPI reported a rise
+from 780 to 945 MHz at +137 ms and to 1515 MHz at +352 ms. These are
+observation times. A clock ramp may still affect the first frames.
+The 46.969 ms fence did not recur, so its cause remains unconfirmed.
+
+In the last run, GPU list durations summed to 24.15, 12.79, 14.49 and
+15.50 ms in frames 0–3. The longest region in frame 0 spanned 11.086 ms
+in list 3 between copy markers (11.856 ms in the reference). Markers
+include intervening draws and stalls. This is not a copy-only cost.
+
+The dual-poll run had two later spikes of 66.592 and 43.422 ms.
+Texture preparation took 58.269 and 34.621 ms. Sensor calls overlapped
+those gaps for much of their duration and took 56.5 and 37.8 ms, with
+graphics readings above 1600 MHz nearby. No sample resolved the clock
+inside the blocked calls. The longest poll took 2.92 ms in the repeat
+without NVAPI. Shared driver contention or probe overhead is possible.
+Do not infer that polling alone caused the spikes from a single pair.
+
+In the first two seconds from the first GPU list, all three runs had
+113 successful DXGI statistics samples, with tearing disallowed. Using
+the change in LastPresentCount over the elapsed CPU time between first
+and last samples gave 56.46, 56.59 and 56.90 host presents/s. Maximum
+gaps between the samples were 33.72, 31.25 and 32.76 ms. The last run
+logged 35 and 36 suppressed presents in two VSync gate reports. Host
+presents can repeat guest content. The windows differ, and these counts
+cannot certify physical scanout or absence of tearing. Check host pacing
+before attributing uneven output to low clocks.
+
+Builds succeeded with SDK warnings. Previews had different camera poses
+and no obvious missing textures. All three logs contained the same two
+missing update device errors. SDK sources, the test runtime, plugin,
+host and settings were restored. The installed game was untouched.
