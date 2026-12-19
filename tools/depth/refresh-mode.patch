@@ -1,0 +1,58 @@
+--- a/src/graphics/frame_limiter.cpp
++++ b/src/graphics/frame_limiter.cpp
+@@ -16,4 +16,5 @@
+ #include <windows.h>
+ #include <dxgi.h>
++#include <rex/cvar.h>
+ #include <wrl/client.h>
+ #endif
+@@ -35,4 +36,5 @@
+       thread_.join();
+   }
++  unsigned nominal_hz() const { return nominal_hz_.load(); }
+   // True once a vblank has been seen.
+   bool ok() const { return ok_.load(); }
+@@ -86,5 +88,5 @@
+                      : MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
+   }
+-  static Microsoft::WRL::ComPtr<IDXGIOutput> FindOutput() {
++  Microsoft::WRL::ComPtr<IDXGIOutput> FindOutput() {
+     using CreateFactoryFn = HRESULT(WINAPI*)(REFIID, void**);
+     static HMODULE dxgi = LoadLibraryW(L"dxgi.dll");
+@@ -101,6 +103,11 @@
+       for (UINT o = 0; adapter->EnumOutputs(o, &output) != DXGI_ERROR_NOT_FOUND; ++o) {
+         DXGI_OUTPUT_DESC desc;
+-        if (SUCCEEDED(output->GetDesc(&desc)) && desc.Monitor == monitor)
++        if (SUCCEEDED(output->GetDesc(&desc)) && desc.Monitor == monitor) {
++          DEVMODEW mode{};
++          mode.dmSize = sizeof(mode);
++          nominal_hz_ = EnumDisplaySettingsW(desc.DeviceName, ENUM_CURRENT_SETTINGS, &mode)
++                            ? mode.dmDisplayFrequency : 0;
+           return output;
++        }
+       }
+     }
+@@ -150,4 +157,5 @@
+   std::thread thread_;
+   std::atomic<bool> running_{true};
++  std::atomic<unsigned> nominal_hz_{0};
+   std::atomic<bool> ok_{false};
+   std::atomic<bool> failed_{false};
+@@ -179,4 +187,17 @@
+   // (60 on a 144 Hz display) can't be paced on the vblank without changing it.
+   if (exact_only && refreshes > 1.0 && std::abs(refreshes - double(per_swap)) > 0.05) {
++    return false;
++  }
++  // Missed wakeups can make a 165 Hz mode briefly look like 120 Hz.
++  // Switching clocks clears rate_ and lets the next software swap through
++  // immediately. Reject false exact matches but keep 59/119 Hz modes.
++  const unsigned hz = vblank_clock_->nominal_hz();
++  if (exact_only && frames_per_second == 60 && hz > 61 &&
++      hz % 60 > 1 && hz % 60 < 59 &&
++      rex::cvar::GetFlagByName("d3d12_prefer_fresh_frames") == "true" &&
++      rex::cvar::GetFlagByName("gpu_plugin") != "xenos-vulkan" &&
++      rex::cvar::GetFlagByName("host_frame_limit") == "60" &&
++      rex::cvar::GetFlagByName("pace_to_guest_vblank") == "false" &&
++      rex::cvar::GetFlagByName("d3d12_allow_variable_refresh_rate_and_tearing") == "false") {
+     return false;
+   }

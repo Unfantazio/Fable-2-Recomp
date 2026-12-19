@@ -1,0 +1,123 @@
+--- a/include/rex/ui/d3d12/d3d12_presenter.h
++++ b/include/rex/ui/d3d12/d3d12_presenter.h
+@@ -313,4 +313,33 @@
+   PaintContext paint_context_;
+
++  // PaintAndPresentImpl is serialized. Use the submission of the image
++  // actually acquired, as the guest may publish another one during paint.
++  struct FreshFrameLimiter {
++    using Clock = std::chrono::steady_clock;
++    static constexpr auto kPeriod = std::chrono::nanoseconds(16666667);
++    Clock::time_point next{};
++    Clock::time_point last{};
++    Clock::time_point last_change{};
++    uint64_t image = 0;
++
++    bool Allows(uint64_t current, Clock::time_point now) const {
++      if (!image) return true;
++      // Give a fresh image priority over a repaint. Resume UI-only presents
++      // after two periods if the guest stalls or stops producing frames.
++      if (current == image && now - last_change < 2 * kPeriod) return false;
++      return now - last >= kPeriod / 2 && now + kPeriod / 2 >= next;
++    }
++
++    void NotePresent(uint64_t current, Clock::time_point now) {
++      // Keep a fixed 60 Hz grid with half a period of jitter allowance.
++      // Bound the credit after a stall to prevent catch-up bursts.
++      next = std::max(next + kPeriod, now + kPeriod / 2);
++      last = now;
++      if (current != image) last_change = now;
++      image = current;
++    }
++  };
++  FreshFrameLimiter fresh_frame_limiter_;
++
+ #if defined(REX_HAS_FIDELITYFX_RUNTIME) && REX_HAS_FIDELITYFX_RUNTIME
+   void* temporal_upscaler_context_ = nullptr;
+--- a/src/ui/d3d12/d3d12_presenter.cpp
++++ b/src/ui/d3d12/d3d12_presenter.cpp
+@@ -36,4 +36,6 @@
+
+ namespace rex::ui::d3d12 {
++
++bool PreferFreshFrames();
+
+ // Generated with `xb buildshaders`.
+@@ -588,4 +590,5 @@
+   // Draw the guest output.
+
++  uint64_t image_submission = 0;
+   GuestOutputProperties guest_output_properties;
+   GuestOutputPaintConfig guest_output_paint_config;
+@@ -595,4 +598,7 @@
+     std::unique_lock<std::mutex> guest_output_consumer_lock(ConsumeGuestOutput(
+         guest_output_mailbox_index, &guest_output_properties, &guest_output_paint_config));
++    if (guest_output_mailbox_index != UINT32_MAX) {
++      image_submission = guest_output_resources_[guest_output_mailbox_index].first;
++    }
+     if (guest_output_mailbox_index != UINT32_MAX) {
+       guest_output_resource = guest_output_resources_[guest_output_mailbox_index].second;
+@@ -1159,5 +1165,10 @@
+     return PaintResult::kPresentSkipped;
+   }
+-  if (!HostFrameLimitAllows()) {
++  const bool prefer_fresh = image_submission &&
++                            !paint_context_.swap_chain_allows_tearing && PreferFreshFrames();
++  const auto offered = FreshFrameLimiter::Clock::now();
++  if (!prefer_fresh) fresh_frame_limiter_ = {};
++  if (prefer_fresh ? !fresh_frame_limiter_.Allows(image_submission, offered)
++                   : !HostFrameLimitAllows()) {
+     // Over the `host_frame_limit` cap. While a UI drawer is active, the next
+     // vblank repaint presents the fresh content once a slot opens.
+@@ -1189,4 +1200,5 @@
+     VsyncPresentGateNotePresent();
+     HostFrameLimitNotePresent();
++    if (prefer_fresh) fresh_frame_limiter_.NotePresent(image_submission, offered);
+   }
+   switch (present_result) {
+--- a/src/ui/presenter.cpp
++++ b/src/ui/presenter.cpp
+@@ -291,6 +291,23 @@
+ }  // namespace
+
++REXCVAR_DEFINE_BOOL(d3d12_prefer_fresh_frames, false, "UI/D3D12",
++                    "Prefer fresh frames with VSync, tearing disabled and both caps at 60 FPS");
++
+ namespace rex {
+ namespace ui {
++#if REX_PLATFORM_WIN32
++namespace d3d12 {
++bool PreferFreshFrames() {
++  if (!REXCVAR_GET(d3d12_prefer_fresh_frames) || REXCVAR_GET(host_frame_limit) != 60 ||
++      REXCVAR_GET(pace_to_guest_vblank)) {
++    return false;
++  }
++  const auto plugin = rex::cvar::GetFlagByName("gpu_plugin");
++  return (plugin.empty() || plugin == "xenos") && rex::cvar::Query<bool>("vsync") &&
++         !rex::cvar::Query<bool>("d3d12_allow_variable_refresh_rate_and_tearing") &&
++         rex::cvar::GetFlagByName("frame_limit") == "60";
++}
++}  // namespace d3d12
++#endif
+
+ void Presenter::FatalErrorHostGpuLossCallback([[maybe_unused]] bool is_responsible,
+@@ -645,5 +662,18 @@
+       case PaintMode::kUIThreadOnRequest:
+         // Only window paint requesting is accessible.
+-        RequestPaintOrConnectionRecoveryViaWindow(true);
++#if REX_PLATFORM_WIN32
++        // A pending UI repaint can already be waiting for vblank. Setting
++        // the force flag alone does not wake that wait, and coalescing a
++        // pending paint may skip setting it entirely. Wake on a fresh frame
++        // without bypassing the present gates.
++        if (is_active && d3d12::PreferFreshFrames()) {
++          ForceUIThreadPaintTick();
++          dxgi_ui_tick_signal_condition_.notify_one();
++          RequestPaintOrConnectionRecoveryViaWindow(false);
++        } else
++#endif
++        {
++          RequestPaintOrConnectionRecoveryViaWindow(true);
++        }
+         break;
+       case PaintMode::kGuestOutputThreadImmediately:

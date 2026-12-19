@@ -1,4 +1,4 @@
-"""Opt-in D3D12 depth experiment for the pinned ReXGlue SDK on Windows."""
+"""Opt-in D3D12 experiments for the pinned ReXGlue SDK on Windows."""
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 import argparse
@@ -8,6 +8,16 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
+PACING_SOURCES = {
+    Path("src/graphics/frame_limiter.cpp"):
+        "9c590d91491618135052b51bdda532cdebaab8117d4999859cbb5653bc42756b",
+    Path("src/ui/presenter.cpp"):
+        "fb40e3766ee3e4122165efb50b473a913f4a1c7220abc749f3e685d62de99fa1",
+    Path("src/ui/d3d12/d3d12_presenter.cpp"):
+        "0c268616ff5df49a81d8264ffea49c06ff49beea5af06908997828dd4b426694",
+    Path("include/rex/ui/d3d12/d3d12_presenter.h"):
+        "adc7cc3255bdfef0b07adbb1d6d329deb4a189ed83b58da80eff2519c0fef85a",
+}
 SOURCE = Path("src/graphics/d3d12/render_target_cache.cpp")
 SOURCE_SHA256 = "de711a2f3bb8f766e2d1fdf5c98abd7db0f7139a3aaffbdf532ad828656cb63c"
 TEXTURE_SOURCES = {
@@ -110,29 +120,39 @@ def overlay(sdk: Path, texture_heaps: bool = False, shared_memory: bool = False,
                 patches.append("shared-memory.patch")
             if streaming:
                 patches.append("streaming.patch")
-            # Patch disposable LF copies. Never run git apply on a user's checkout.
-            with tempfile.TemporaryDirectory() as tmp:
-                originals = {}
-                for name, digest in sources.items():
-                    originals[name] = checked_source(sdk / name, digest)
-                    copy = Path(tmp) / name
-                    copy.parent.mkdir(parents=True, exist_ok=True)
-                    copy.write_bytes(originals[name].replace(b"\r\n", b"\n"))
-                for patch_name in patches:
-                    patch = Path(__file__).with_name(patch_name).read_bytes()
-                    subprocess.run(["git", "-c", "core.autocrlf=false", "apply", "--no-index", "-"],
-                                   cwd=tmp, input=patch.replace(b"\r\n", b"\n"), check=True)
-                for name, original in originals.items():
-                    candidate = (Path(tmp) / name).read_bytes()
-                    edits.enter_context(temporary_source(sdk / name, original, candidate))
+            edits.enter_context(patched_sources(sdk, sources, patches))
         original = checked_source(sdk / SOURCE, SOURCE_SHA256)
         candidate = specialize(original.decode().replace("\r\n", "\n")).encode()
         edits.enter_context(temporary_source(sdk / SOURCE, original, candidate))
         yield
 
 
+@contextmanager
+def patched_sources(sdk: Path, sources, patches):
+    # Patch disposable LF copies. Never run git apply on a user's checkout.
+    with ExitStack() as edits, tempfile.TemporaryDirectory() as tmp:
+        originals = {}
+        for name, digest in sources.items():
+            originals[name] = checked_source(sdk / name, digest)
+            copy = Path(tmp) / name
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            copy.write_bytes(originals[name].replace(b"\r\n", b"\n"))
+        for patch_name in patches:
+            patch = Path(__file__).with_name(patch_name).read_bytes()
+            subprocess.run(["git", "-c", "core.autocrlf=false", "apply", "--no-index", "-"],
+                           cwd=tmp, input=patch.replace(b"\r\n", b"\n"), check=True)
+        for name, original in originals.items():
+            candidate = (Path(tmp) / name).read_bytes()
+            edits.enter_context(temporary_source(sdk / name, original, candidate))
+        yield
+
+
+def pacing_overlay(sdk: Path):
+    return patched_sources(sdk, PACING_SOURCES, ["fresh-frames.patch", "refresh-mode.patch"])
+
+
 def build(root: Path, texture_heaps: bool = False, shared_memory: bool = False,
-          streaming: bool = False) -> Path:
+          streaming: bool = False, host_pacing: bool = False) -> Path:
     """Use a configured release build. Restore the stock SDK after copying the DLL."""
     sdk = root / "thirdparty/rexglue-sdk"
     tree = root / "out/build/runtime-sdk"
@@ -143,15 +163,27 @@ def build(root: Path, texture_heaps: bool = False, shared_memory: bool = False,
         variant = "depth-textures-memory"
     if streaming:
         variant = "depth-streaming"
+    targets = ["rexgpu-xenos"]
+    if host_pacing:
+        if texture_heaps or shared_memory:
+            raise ValueError("Use --host-pacing alone or with --streaming")
+        variant = "host-pacing-streaming" if streaming else "host-pacing"
+        targets.append("rexruntime.dll")
     target = root / "out" / variant / "rexgpu-xenos.dll"
     target.parent.mkdir(parents=True, exist_ok=True)
-    command = ["cmake", "--build", str(tree), "--target", "rexgpu-xenos", "--config", "Release"]
+    command = ["cmake", "--build", str(tree), "--target", *targets, "--config", "Release"]
     compiled = False
     try:
-        with overlay(sdk, texture_heaps, shared_memory, streaming):
+        with ExitStack() as edits:
+            if host_pacing:
+                edits.enter_context(pacing_overlay(sdk))
+            if not host_pacing or streaming:
+                edits.enter_context(overlay(sdk, texture_heaps, shared_memory, streaming))
             compiled = True
             subprocess.run(command, cwd=root, check=True)
-            shutil.copy2(sdk / "out/win-amd64/rexgpu-xenos.dll", target)
+            for name in targets:
+                dll = Path(name).with_suffix(".dll")
+                shutil.copy2(sdk / "out/win-amd64" / dll, target.parent / dll)
     finally:
         if compiled:
             subprocess.run(command, cwd=root, check=True)
@@ -166,5 +198,7 @@ if __name__ == "__main__":
                         help="Include texture heaps and batch sparse D3D12 memory allocations")
     parser.add_argument("--streaming", action="store_true",
                         help="Include shared memory and extend small texture allocation after bursts")
+    parser.add_argument("--host-pacing", action="store_true",
+                        help="Build the runtime and GPU plugin with optional D3D12 60/60 pacing")
     args = parser.parse_args()
-    print(build(ROOT, args.texture_heaps, args.shared_memory, args.streaming))
+    print(build(ROOT, args.texture_heaps, args.shared_memory, args.streaming, args.host_pacing))

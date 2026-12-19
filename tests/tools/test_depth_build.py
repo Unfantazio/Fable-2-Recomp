@@ -306,3 +306,72 @@ static_assert(!accepts(480, 520, 512, 0, MsaaSamples::k1X, DepthRenderTargetForm
 """
     subprocess.run([compiler, "-std=c++17", "-x", "c++", "-fsyntax-only", "-"],
                    input=test, text=True, check=True)
+
+
+def test_pacing_policy_and_restore(tmp_path):
+    sdk = tmp_path / "sdk"
+    original = {}
+    for name in tool["PACING_SOURCES"]:
+        source = ROOT / "thirdparty/rexglue-sdk" / name
+        if not source.exists():
+            pytest.skip("SDK submodule unavailable")
+        (sdk / name).parent.mkdir(parents=True, exist_ok=True)
+        original[name] = source.read_bytes()
+        (sdk / name).write_bytes(original[name])
+    with tool["pacing_overlay"](sdk):
+        header = (sdk / "include/rex/ui/d3d12/d3d12_presenter.h").read_text()
+        policy = header[header.index("struct FreshFrameLimiter {"):header.index("  FreshFrameLimiter fresh_")]
+        mode = (sdk / "src/graphics/frame_limiter.cpp").read_text()
+        predicate = mode.split("if (exact_only && frames_per_second == 60 && ", 1)[1].split(
+            "rex::cvar::GetFlagByName", 1)[0].strip().removesuffix("&&")
+    assert all((sdk / n).read_bytes() == data for n, data in original.items())
+    (sdk / name).write_bytes(b"other revision")
+    with pytest.raises(ValueError), tool["pacing_overlay"](sdk):
+        pytest.fail("accepted unexpected SDK")
+    assert (sdk / name).read_bytes() == b"other revision"
+    compiler = shutil.which("clang++") or shutil.which("g++")
+    if not compiler:
+        pytest.skip("No C++ compiler")
+    test = """
+#include <algorithm>
+#include <cassert>
+#include <chrono>
+#include <cstdint>
+""" + policy + """
+constexpr bool reject(unsigned hz) { return """ + predicate + """; }
+static_assert(reject(144) && reject(165) && reject(75));
+static_assert(!reject(0) && !reject(59) && !reject(60) && !reject(119));
+static_assert(!reject(120) && !reject(180) && !reject(240));
+int main() {
+  using namespace std::chrono_literals;
+  FreshFrameLimiter limiter;
+  auto t = FreshFrameLimiter::Clock::time_point{};
+  const auto period = limiter.kPeriod;
+  for (int id = 1; id <= 120; ++id) {
+    auto arrival = t + (id % 2 ? 2ms : 0ms);
+    assert(limiter.Allows(id, arrival));
+    limiter.NotePresent(id, arrival);
+    assert(!limiter.Allows(id, arrival + 12ms));
+    assert(!limiter.Allows(id + 1, arrival + 5ms));
+    t += period;
+  }
+  assert(limiter.Allows(120, t + period));
+  limiter.NotePresent(120, t + period);
+  assert(limiter.Allows(120, t + 2 * period));
+  limiter = {};
+  int accepted = 0;
+  for (int i = 0; i < 1000; ++i) {
+    if (limiter.Allows(i + 1, t + i * 1ms)) {
+      limiter.NotePresent(i + 1, t + i * 1ms);
+      ++accepted;
+    }
+  }
+  assert(accepted >= 60 && accepted <= 61);
+  limiter.NotePresent(1100, t + 2s);
+  assert(!limiter.Allows(1101, t + 2s + 1ms));
+}
+"""
+    exe = tmp_path / "pacing.exe"
+    subprocess.run([compiler, "-std=c++17", "-x", "c++", "-", "-o", str(exe)],
+                   cwd=tmp_path, input=test, text=True, check=True)
+    subprocess.run([exe], cwd=tmp_path, check=True)
