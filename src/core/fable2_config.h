@@ -248,6 +248,7 @@ struct Values {
   // tick instead of every LF tick (hook fable2_hook_gui_every_tick).
   // false = original.
   bool gui_every_hf_tick = true;
+  bool shorten_transition_wait = false;
   // [patches] interpolation: blend cloth colliders between the last two
   // animation poses at the render time, and move cloth with the drawn world
   // matrix (hooks fable2_hook_cloth_collider_bone and

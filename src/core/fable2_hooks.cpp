@@ -11,6 +11,7 @@
 // Every patch hook is gated on a toggle in fable2_config.toml ([patches]),
 // consulted on each call, so a patch can be A/B'd without a rebuild.
 
+#include <atomic>
 #include <bit>
 #include <cmath>
 #include <cstring>
@@ -601,6 +602,46 @@ bool GuiEveryHfTickEnabled() {
 // 60 Hz with higher_hf_tick_rate). Returning true jumps to the call at
 // 0x82278D40.
 bool fable2_hook_gui_every_tick() { return GuiEveryHfTickEnabled(); }
+
+namespace {
+// The world and render loops run on different threads. This counter is
+// only a timing hint. The guest still synchronizes its own queue and lock.
+thread_local bool in_transition = false;
+thread_local bool counted_wait = false;
+std::atomic<unsigned> transition_waiters{0};
+}  // namespace
+
+void fable2_hook_transition_enter() {
+  in_transition = fable2::config::Get().shorten_transition_wait &&
+                  rex::cvar::GetFlagByName("frame_limit") == "60";
+}
+
+void fable2_hook_transition_leave() { in_transition = false; }
+
+void fable2_hook_transition_wait_begin() {
+  if (in_transition) {
+    counted_wait = true;
+    transition_waiters.fetch_add(1, std::memory_order_relaxed);
+  }
+}
+
+void fable2_hook_transition_wait_end() {
+  if (counted_wait) {
+    counted_wait = false;
+    transition_waiters.fetch_sub(1, std::memory_order_relaxed);
+  }
+}
+
+// 0x822E0628 is reached only after an empty poll. Match the observed
+// single-precision 30 Hz timeout on queue 1. Allow ~2.08 ms for late work,
+// then take the original timeout path, which polls again before returning.
+bool fable2_hook_transition_queue(PPCRegister& queue, PPCRegister& elapsed,
+                                  PPCRegister& timeout) {
+  constexpr double kTimeout = 1.0f / 30.0f;
+  return queue.u32 == 1 && timeout.f64 == kTimeout &&
+         elapsed.f64 >= kTimeout / 16 && elapsed.f64 <= kTimeout &&
+         transition_waiters.load(std::memory_order_relaxed) != 0;
+}
 
 // ---------------------------------------------------------------------------
 // Interpolation ([patches] interpolation). Cloth follows the body as drawn at

@@ -332,6 +332,11 @@ higher_hf_tick_rate = false
 # false = text updates on LF ticks only (original).
 # Default: true
 gui_every_hf_tick = true
+
+# Experimental at frame_limit = 60. Shorten an empty render queue poll
+# while the world thread waits during loading. Leave off for stock timing.
+shorten_transition_wait = false
+
 # Interpolation (smoothing): cloth follows the body as it is drawn. The bodies
 # that push cloth around are blended between the last two animation poses at
 # the moment being drawn, the way the game already draws characters, instead

@@ -197,6 +197,34 @@ name = "fable2_hook_high_hf_tick_rate_skip_store"
 registers = []
 jump_address_on_true = 0x8233AE9C
 
+# Optional 60 FPS transition wait. Bracket only the world thread's call
+# and its blocking wait. The render branch retains the final queue check.
+[[entrypoint.midasm_hook]]
+address = 0x822C20A8
+name = "fable2_hook_transition_enter"
+registers = []
+
+[[entrypoint.midasm_hook]]
+address = 0x822C20AC
+name = "fable2_hook_transition_leave"
+registers = []
+
+[[entrypoint.midasm_hook]]
+address = 0x8235DB30
+name = "fable2_hook_transition_wait_begin"
+registers = []
+
+[[entrypoint.midasm_hook]]
+address = 0x8235DB34
+name = "fable2_hook_transition_wait_end"
+registers = []
+
+[[entrypoint.midasm_hook]]
+address = 0x822E0628
+name = "fable2_hook_transition_queue"
+registers = ["r17", "f3", "f2"]
+jump_address_on_true = 0x822E063C
+
 # GUI every HF tick ([patches] gui_every_hf_tick; hook in
 # src/core/fable2_hooks.cpp). GameFrame_HfTickUpdate_82278C90 calls the
 # front-end GUI update (vtable[2] at 0x82278D40) only on LF ticks; the check
