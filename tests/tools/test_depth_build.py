@@ -137,6 +137,67 @@ def test_memory_overlay_isolated_and_reversible(texture_sources):
         assert (sdk / name).read_bytes() == original[name]
 
 
+def test_streaming_window_and_heap_limits(texture_sources):
+    """Compile the real frame countdown and heap admission checks."""
+    compiler = shutil.which("clang++") or shutil.which("g++")
+    if not compiler:
+        pytest.skip("C++ compiler unavailable")
+    path = texture_sources / "src/graphics/d3d12/texture_cache.cpp"
+    original = path.read_bytes()
+    with tool["overlay"](texture_sources, shared_memory=True):
+        assert b"streaming_frames_" not in path.read_bytes()
+    with tool["overlay"](texture_sources, streaming=True):
+        source = path.read_text()
+    assert path.read_bytes() == original
+    clear = source.split("void D3D12TextureCache::ClearCache() {")[1].split(
+        "// Clear texture descriptor cache.")[0]
+    assert "streaming_frames_ = 0;" in clear and "textures_created_this_frame_ = 0;" in clear
+    begin = source.split("void D3D12TextureCache::BeginFrame() {")[1].split(
+        "TextureCache::BeginFrame();")[0]
+    start = source.index("constexpr uint64_t kHeapBytes =")
+    end = source.index("D3D12_HEAP_DESC heap =", start)
+    test = """
+using uint64_t = unsigned long long;
+using uint32_t = unsigned;
+constexpr int D3D12_RESOURCE_DIMENSION_TEXTURE2D = 3;
+constexpr uint64_t D3D12_DEFAULT_RESOURCE_PLACEMENT_ALIGNMENT = 65536;
+struct Device {
+  uint64_t SizeInBytes, Alignment = 65536;
+  constexpr Device GetResourceAllocationInfo(int, int, void*) { return *this; }
+};
+constexpr unsigned advance(unsigned textures_created_this_frame_, unsigned streaming_frames_) {
+""" + begin + """
+  return streaming_frames_;
+}
+constexpr bool opens(unsigned streaming_frames_, unsigned texture_heap_count_,
+                     unsigned kib, unsigned textures_created_this_frame_ = 0,
+                     bool scaled = false, unsigned layers = 1, unsigned left = 0) {
+  bool texture_heap_ = texture_heap_count_ != 0;
+  unsigned texture_heap_offset_ = (4 << 20) - left;
+  Device gpu{kib * 1024ull};
+  auto* device = &gpu;
+  struct { bool scaled_resolve; } key{scaled};
+  struct { unsigned Dimension, DepthOrArraySize; } desc{3, layers};
+""" + source[start:end] + """
+        return true;
+      }
+    }
+  }
+  return false;
+}
+static_assert(advance(31, 0) == 0 && advance(32, 0) == 64);
+static_assert(advance(1, 1) == 0 && advance(0, 0) == 0 && advance(40, 4) == 64);
+static_assert(opens(1, 14, 384) && !opens(0, 14, 384));
+static_assert(!opens(1, 14, 448) && !opens(1, 15, 64));
+static_assert(opens(0, 15, 448, 8) && !opens(64, 16, 64, 8));
+static_assert(!opens(1, 2, 64, 0, true) && !opens(1, 2, 64, 0, false, 2));
+static_assert(!opens(1, 2, 64, 0, false, 1, 65536));
+static_assert(!opens(1, 2, 0) && !opens(1, 2, 63));
+"""
+    subprocess.run([compiler, "-std=c++20", "-x", "c++", "-fsyntax-only", "-"],
+                   input=test, text=True, check=True)
+
+
 def test_sparse_heap_mapping(texture_sources):
     """Compile the patched allocation and offset logic with a failing mock device."""
     compiler = shutil.which("clang++") or shutil.which("g++")

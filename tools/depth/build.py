@@ -98,7 +98,9 @@ def temporary_source(path: Path, original: bytes, candidate: bytes):
 
 
 @contextmanager
-def overlay(sdk: Path, texture_heaps: bool = False, shared_memory: bool = False):
+def overlay(sdk: Path, texture_heaps: bool = False, shared_memory: bool = False,
+            streaming: bool = False):
+    shared_memory = shared_memory or streaming
     with ExitStack() as edits:
         if texture_heaps or shared_memory:
             sources = dict(TEXTURE_SOURCES)
@@ -106,6 +108,8 @@ def overlay(sdk: Path, texture_heaps: bool = False, shared_memory: bool = False)
             if shared_memory:
                 sources.update(MEMORY_SOURCES)
                 patches.append("shared-memory.patch")
+            if streaming:
+                patches.append("streaming.patch")
             # Patch disposable LF copies. Never run git apply on a user's checkout.
             with tempfile.TemporaryDirectory() as tmp:
                 originals = {}
@@ -127,7 +131,8 @@ def overlay(sdk: Path, texture_heaps: bool = False, shared_memory: bool = False)
         yield
 
 
-def build(root: Path, texture_heaps: bool = False, shared_memory: bool = False) -> Path:
+def build(root: Path, texture_heaps: bool = False, shared_memory: bool = False,
+          streaming: bool = False) -> Path:
     """Use a configured release build. Restore the stock SDK after copying the DLL."""
     sdk = root / "thirdparty/rexglue-sdk"
     tree = root / "out/build/runtime-sdk"
@@ -136,12 +141,14 @@ def build(root: Path, texture_heaps: bool = False, shared_memory: bool = False) 
     variant = "depth-textures" if texture_heaps else "depth"
     if shared_memory:
         variant = "depth-textures-memory"
+    if streaming:
+        variant = "depth-streaming"
     target = root / "out" / variant / "rexgpu-xenos.dll"
     target.parent.mkdir(parents=True, exist_ok=True)
     command = ["cmake", "--build", str(tree), "--target", "rexgpu-xenos", "--config", "Release"]
     compiled = False
     try:
-        with overlay(sdk, texture_heaps, shared_memory):
+        with overlay(sdk, texture_heaps, shared_memory, streaming):
             compiled = True
             subprocess.run(command, cwd=root, check=True)
             shutil.copy2(sdk / "out/win-amd64/rexgpu-xenos.dll", target)
@@ -157,5 +164,7 @@ if __name__ == "__main__":
                         help="Also test bounded D3D12 heaps for small texture bursts")
     parser.add_argument("--shared-memory", action="store_true",
                         help="Include texture heaps and batch sparse D3D12 memory allocations")
+    parser.add_argument("--streaming", action="store_true",
+                        help="Include shared memory and extend small texture allocation after bursts")
     args = parser.parse_args()
-    print(build(ROOT, args.texture_heaps, args.shared_memory))
+    print(build(ROOT, args.texture_heaps, args.shared_memory, args.streaming))

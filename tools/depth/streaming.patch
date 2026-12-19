@@ -1,0 +1,50 @@
+--- a/src/graphics/d3d12/texture_cache.cpp
++++ b/src/graphics/d3d12/texture_cache.cpp
+@@ -651,4 +651,6 @@
+   texture_heap_offset_ = 0;
+   texture_heap_count_ = 0;
++  streaming_frames_ = 0;
++  textures_created_this_frame_ = 0;
+
+   // Clear texture descriptor cache.
+@@ -676,4 +678,10 @@
+
+ void D3D12TextureCache::BeginFrame() {
++  // A large load is often followed by one or two new textures per frame.
++  if (textures_created_this_frame_ >= 32) {
++    streaming_frames_ = 64;
++  } else if (streaming_frames_) {
++    --streaming_frames_;
++  }
+   textures_created_this_frame_ = 0;
+   TextureCache::BeginFrame();
+@@ -1597,8 +1605,10 @@
+   constexpr uint64_t kHeapBytes = 4ull << 20;
+   constexpr uint32_t kMaxHeaps = 16;
+-  // Small follow-up loads may use the remaining space without opening
+-  // a new heap outside a burst.
+   const bool burst = ++textures_created_this_frame_ > 8;
+-  if ((burst || (texture_heap_ && texture_heap_offset_ < kHeapBytes)) && !key.scaled_resolve &&
++  // Keep the last heap in reserve for a later burst. Only small follow-up
++  // loads may start another heap. Existing free space remains usable.
++  const bool streaming = streaming_frames_ && texture_heap_count_ < kMaxHeaps - 1;
++  if ((burst || streaming || (texture_heap_ && texture_heap_offset_ < kHeapBytes)) &&
++      !key.scaled_resolve &&
+       desc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE2D && desc.DepthOrArraySize == 1) {
+     const auto allocation = device->GetResourceAllocationInfo(0, 1, &desc);
+@@ -1607,5 +1617,6 @@
+         bytes && bytes <= kHeapBytes / 4 && bytes % allocation.Alignment == 0) {
+       if ((!texture_heap_ || bytes > kHeapBytes - texture_heap_offset_) &&
+-          burst && texture_heap_count_ < kMaxHeaps) {
++          (burst || (streaming && bytes <= (384ull << 10))) &&
++          texture_heap_count_ < kMaxHeaps) {
+         D3D12_HEAP_DESC heap = {};
+         heap.SizeInBytes = kHeapBytes;
+--- a/include/rex/graphics/d3d12/texture_cache.h
++++ b/include/rex/graphics/d3d12/texture_cache.h
+@@ -538,4 +538,5 @@
+   uint32_t texture_heap_count_ = 0;
+   uint32_t textures_created_this_frame_ = 0;
++  uint32_t streaming_frames_ = 0;
+
+   D3D12CommandProcessor& command_processor_;

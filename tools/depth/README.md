@@ -80,6 +80,30 @@ Inspect the initial scene transition and the intervals after the first
 time. A long idle interval means that the command thread waited for work.
 It does not identify which guest task delayed command production.
 
+## Optional streaming trial
+
+Run `python tools/depth/build.py --streaming` on a configured Windows
+checkout. Compare `out/depth-streaming/rexgpu-xenos.dll` with the
+`--shared-memory` plugin, keeping the guest executable, queue wait
+option, save, prewarm, graphics settings and camera inputs identical.
+This is a developer build variant. Restore the original plugin with
+the game closed after testing.
+
+A frame with at least 32 texture creations starts a 64-frame window
+on the following frame. During that window, an eligible allocation of
+up to 384 KiB can open a fresh 4 MiB heap even outside a burst. This
+covers small mip chains such as the sampled 512x512 BC5 texture.
+The sixteenth heap remains reserved for bursts. Existing free space
+can still serve larger eligible textures. The same 64 MiB ceiling,
+disjoint offsets, committed fallback and cache reset apply. The pool
+can reach its ceiling sooner and leave later loads on the fallback.
+
+Use the camera sequence above. Compare texture CPU time and whole swap
+intervals both inside and after the window. Take screenshots after the
+frame dump so readback does not affect the timed sample. Compare with
+the stock plugin as well as the shared memory control. A moving scene
+will differ between captures even at identical settings.
+
 ## Capturing a slow transition
 
 Use the matching source build's host console. Enter `cvar frame_recorder 1`
