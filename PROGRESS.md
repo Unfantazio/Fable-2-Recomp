@@ -687,3 +687,56 @@ Release builds succeeded with SDK warnings and 16 targeted tests passed.
 All four logs shared two missing update device errors. Keep the trial
 opt-in pending longer tests, cache pressure and reproducible camera
 alignment. The installed game was untouched. Test files were restored.
+
+## Frame-start fence waits (2026-12-20)
+
+Compared fork `87cb713` with himdo `5162170` and ReXGlue `bc85af4`.
+Upstream seeds `gpu_sync_at_frame_start` from `gpu_frame_sync` (on).
+D3D12 checks the previous submission at frame start to avoid flicker.
+All tests kept this check, VSync, 60/60 caps, tearing disallowed, warm
+prewarm cache, 2x scene scale (1120x720 to 2240x1440), 2x MSAA and
+2560x1440 output. The fork runs used the streaming trial, shorter guest
+wait and copied save with the same camera inputs.
+
+The local probe bracketed each D3D12 command list with GPU timestamps,
+read back only completed submissions and aligned the direct queue clock
+to QPC. CPU timers covered the event wait. A wait covering multiple
+submissions was counted once. Interval 0 had 1599 draws, interval 1
+had 1590. The fence in interval 1 retires work from interval 0.
+
+The control had 17.485 ms of frame-start wait. About 17.402 ms
+overlapped timestamp spans on the GPU queue. The CPU returned about
+0.053 ms after the final GPU timestamp. These spans can include GPU
+stalls. They do not measure shader work alone. In particular, the
+earlier 46.969 ms observation had no such timestamps and did not recur.
+
+Tried submitting partial lists between draws after 32 new textures
+per list, at most three times per frame. This kept the original fence
+and excluded active queries, busy scratch buffers and pipeline creation.
+The profiled trial used seven lists instead of four. Its 34.222 ms
+wait overlapped 32.701 ms of queue spans with a 0.055 ms return lag.
+The next three waits were 35.814, 38.913 and 33.965 ms. Nearby GPU
+clock samples included 390 MHz in this run and 420 MHz in the earlier
+46.969 ms run. Sampling was too coarse to assign a clock to a specific
+frame or establish causality. No driver or power settings were changed.
+
+CPU times in milliseconds per swap interval, one run per row. The
+first two rows are earlier reference captures. The stock plugin used
+the fork host with its shorter transition wait disabled. Rates cover
+intervals 1–120 and exclude the heavy initial frame.
+
+| Path | Interval 0 | Interval 1 | Fence in 1 | Sum 0–1 | Swaps/s | >25 ms | Peak C | Peak W |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stock plugin | 113.905 | 25.854 | 17.215 | 139.759 | 56.23 | 8 | 72.56 | 104.57 |
+| Streaming | 50.911 | 25.882 | 19.849 | 76.793 | 58.91 | 1 | 74.50 | 113.81 |
+| Streaming with timestamps | 57.948 | 23.629 | 17.486 | 81.577 | 58.66 | 2 | 71.59 | 111.02 |
+| Early submission with timestamps | 53.961 | 41.076 | 34.223 | 95.037 | 56.92 | 4 | 74.59 | 113.50 |
+| Early submission without timestamps | 57.884 | 37.762 | 30.465 | 95.646 | 57.99 | 3 | 73.91 | 113.55 |
+
+The final run polled GPU telemetry more frequently after Start.
+Different clocks, initial temperatures and camera poses limit comparison.
+Neither trial improved the combined transition time. Rejected the
+change and restored the SDK, plugin, host and test configuration.
+The 16 existing targeted tests passed after rollback. Previews showed
+no obvious missing textures, but the views differed. No quest, display
+tearing, sustained FPS or full visual validation. Keep frame sync on.
