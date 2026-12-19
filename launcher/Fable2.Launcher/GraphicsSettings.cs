@@ -10,14 +10,21 @@ public static class GraphicsSettings
 
     // Older plugins have no such cvar. Check for its registration string
     // once when selecting a game, without loading a DLL into the launcher.
-    public static bool HasPrewarmOption(string directory)
+    public static bool HasPrewarmOption(string directory) =>
+        ContainsOption(Path.Combine(directory, "rexgpu-xenos.dll"), PrewarmKey);
+
+    public const string TransitionWaitKey = "shorten_transition_wait";
+
+    public static bool HasTransitionWaitOption(string directory) =>
+        ContainsOption(Path.Combine(directory, UpgradePaths.Game), TransitionWaitKey);
+
+    private static bool ContainsOption(string path, string name)
     {
-        string path = Path.Combine(directory, "rexgpu-xenos.dll");
         try
         {
             if (!File.Exists(path)) return false;
             using var file = File.OpenRead(path);
-            byte[] key = System.Text.Encoding.ASCII.GetBytes(PrewarmKey + "\0");
+            byte[] key = System.Text.Encoding.ASCII.GetBytes(name + "\0");
             byte[] buffer = new byte[65536];
             int carry = 0;
             int read;

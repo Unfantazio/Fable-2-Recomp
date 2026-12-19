@@ -188,6 +188,10 @@
   en = Update subtitles and HUD text every HF tick instead of every LF tick.
   pt-br = Atualiza legendas e textos do HUD a cada tick HF em vez de a cada tick LF. (credit: Matheus Lima)
 
+[Launcher_DescriptionPatchTransitionWait]
+  en = At a guest limit of 60 FPS, shorten the render queue wait during loading. Turn this off if transitions or animations look wrong.
+  pt-br = Com o limite do jogo em 60 FPS, reduz a espera na fila de renderização durante o carregamento. Desative se houver problemas nas transições ou animações.
+
 [Launcher_DescriptionPatchHardcoreSaving]
   en = New Game: the Hardcore card starts with saving locked (save on quit only, no reloading). Y on the card changes it.
   pt-br = Novo jogo: a carta Hardcore começa com o salvamento travado (salva só ao sair, sem recarregar). Y na carta muda isso. (credit: Matheus Lima)
@@ -496,6 +500,10 @@
 [Launcher_PatchGuiEveryHfTick]
   en = GUI Every HF Tick
   pt-br = GUI a cada tick HF (credit: Matheus Lima)
+
+[Launcher_PatchTransitionWait]
+  en = Shorter transition wait (60 FPS)
+  pt-br = Espera menor nas transições (60 FPS)
 
 [Launcher_PatchHardcoreSaving]
   en = Hardcore Saving

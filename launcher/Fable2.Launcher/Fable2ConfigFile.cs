@@ -76,6 +76,7 @@ public class Fable2ConfigValues
     public bool HighTickRate { get; set; } = false;       // unstable
     public bool HigherHfTickRate { get; set; } = false;    // unstable
     public bool GuiEveryHfTick { get; set; } = true;
+    public bool? ShortenTransitionWait { get; set; }
     public bool Interpolation { get; set; } = true;
     public bool DisableMotionBlur { get; set; } = false;
     public bool DisableMsaa { get; set; } = false;
@@ -271,6 +272,7 @@ public static class Fable2ConfigFile
                     else if (key == "high_tick_rate") values.HighTickRate = ParseBool(rawValue, values.HighTickRate);
                     else if (key == "higher_hf_tick_rate") values.HigherHfTickRate = ParseBool(rawValue, values.HigherHfTickRate);
                     else if (key == "gui_every_hf_tick") values.GuiEveryHfTick = ParseBool(rawValue, values.GuiEveryHfTick);
+                    else if (key == GraphicsSettings.TransitionWaitKey) values.ShortenTransitionWait = ParseBool(rawValue, false);
                     else if (key == "interpolation") values.Interpolation = ParseBool(rawValue, values.Interpolation);
                     else if (key == "disable_motion_blur") values.DisableMotionBlur = ParseBool(rawValue, values.DisableMotionBlur);
                     else if (key == "disable_msaa") values.DisableMsaa = ParseBool(rawValue, values.DisableMsaa);
@@ -362,6 +364,9 @@ public static class Fable2ConfigFile
             ("photo_mode", "max_distance", FormatDouble(values.PhotoModeMaxDistance)),
             ("photo_mode", "screenshot_folder", Quote(values.PhotoModeScreenshotFolder)),
         };
+
+        if (values.ShortenTransitionWait is bool shorten)
+            managed = [.. managed, ("patches", GraphicsSettings.TransitionWaitKey, shorten ? "true" : "false")];
 
         var updated = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (section, key, value) in managed)

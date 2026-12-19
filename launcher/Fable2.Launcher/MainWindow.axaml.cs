@@ -39,6 +39,7 @@ public partial class MainWindow : Window
     private string? _gameDirectory;
     private string? _executableDirectory;
     private bool _hasPrewarmOption;
+    private bool? _hasTransitionWaitOption;
     private bool _loading = true;
 
     // In-place upgrade state. _updating: an upgrade is running. _updateInstalling: it is
@@ -604,6 +605,7 @@ public partial class MainWindow : Window
             ? AppContext.BaseDirectory : _gameDirectory;
         GamePathText.Text = _gameDirectory;
         _hasPrewarmOption = OperatingSystem.IsWindows() && GraphicsSettings.HasPrewarmOption(_executableDirectory);
+        _hasTransitionWaitOption = null;
         RefreshLocaleMenu();
         LauncherState.SaveGameDirectory(_gameDirectory);
         try
@@ -2000,6 +2002,11 @@ public partial class MainWindow : Window
         AddPatchRow("Launcher_PatchGuiEveryHfTick", "gui_every_hf_tick",
             "Launcher_DescriptionPatchGuiEveryHfTick",
             _advanced.GuiEveryHfTick);
+        if (_executableDirectory != null &&
+            (_hasTransitionWaitOption ??= GraphicsSettings.HasTransitionWaitOption(_executableDirectory)))
+            AddPatchRow("Launcher_PatchTransitionWait", GraphicsSettings.TransitionWaitKey,
+                "Launcher_DescriptionPatchTransitionWait", _advanced.ShortenTransitionWait == true,
+                unstable: true);
         AddPatchRow("Launcher_PatchInterpolation", "interpolation",
             "Launcher_DescriptionPatchInterpolation",
             _advanced.Interpolation);
@@ -2031,6 +2038,7 @@ public partial class MainWindow : Window
                 case "high_tick_rate": _advanced.HighTickRate = value; break;
                 case "higher_hf_tick_rate": _advanced.HigherHfTickRate = value; break;
                 case "gui_every_hf_tick": _advanced.GuiEveryHfTick = value; break;
+                case GraphicsSettings.TransitionWaitKey: _advanced.ShortenTransitionWait = value; break;
                 case "interpolation": _advanced.Interpolation = value; break;
                 case "disable_motion_blur": _advanced.DisableMotionBlur = value; break;
                 case "disable_msaa": _advanced.DisableMsaa = value; break;

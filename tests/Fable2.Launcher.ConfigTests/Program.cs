@@ -462,6 +462,7 @@ try
         HighTickRate = true,
         HigherHfTickRate = false,
         GuiEveryHfTick = false,
+        ShortenTransitionWait = true,
         Interpolation = false,
         DisableMotionBlur = true,
         DisableMsaa = true,
@@ -500,6 +501,19 @@ try
     Require(readBack.HighTickRate, "high_tick_rate roundtrip failed");
     Require(!readBack.HigherHfTickRate, "higher_hf_tick_rate roundtrip failed");
     Require(!readBack.GuiEveryHfTick, "gui_every_hf_tick roundtrip failed");
+    Require(readBack.ShortenTransitionWait == true, "transition wait roundtrip failed");
+    string trialDir = Path.Combine(testDirectory, "transition");
+    Directory.CreateDirectory(trialDir);
+    string trialExe = Path.Combine(trialDir, UpgradePaths.Game);
+    File.WriteAllText(trialExe, "shorten_transition_wait_extra\0");
+    Require(!GraphicsSettings.HasTransitionWaitOption(trialDir), "unsupported executable accepted");
+    File.WriteAllText(trialExe, new string('x', 65530) + "shorten_transition_wait\0");
+    Require(GraphicsSettings.HasTransitionWaitOption(trialDir), "transition option not detected");
+    string trialPath = Path.Combine(trialDir, "fable2_config.toml");
+    Fable2ConfigFile.Write(trialPath, new Fable2ConfigValues());
+    Require(!File.ReadAllText(trialPath).Contains(GraphicsSettings.TransitionWaitKey), "legacy config changed");
+    Fable2ConfigFile.Write(trialPath, new Fable2ConfigValues { ShortenTransitionWait = false });
+    Require(Fable2ConfigFile.Read(trialPath).ShortenTransitionWait == false, "transition opt-out lost");
     Require(!readBack.Interpolation, "interpolation roundtrip failed");
     Require(readBack.HotFuncYieldEvery == 4, "hotfunc_yield_every roundtrip failed");
     Require(readBack.PreloadGameData, "preload_game_data roundtrip failed");
