@@ -621,3 +621,69 @@ Release and launcher built with warnings. Launcher config checks and
 hook conditions with synthetic register values and limits. Both game
 logs had the same two missing update device messages. Test settings,
 plugin and executable were restored. Installed 1.6.1 was unchanged.
+
+## Texture allocations after a loading burst (2026-12-20)
+
+Compared fork `b6d10ca` with himdo `5162170` and SDK `bc85af4`.
+Upstream uses committed textures. The fork's combined memory trial
+already used spare space but could only open a heap after eight
+creations in the same frame. The separate `--streaming` trial extends
+allocation for small textures for 64 frames after a large load. See
+`tools/depth/README.md`. This does not change rendering or the defaults.
+
+Four short AC runs used a copied save, warm cache, the same automated
+camera inputs, 60/60 caps, VSync on, DXGI tearing disallowed and recorder
+level 2. The reference used the stock GPU plugin and the fork executable
+with the transition option off. Both instrumented runs and the clean
+streaming run had the transition option on. Scene rendering remained
+1120x720 at 2x scale (2240x1440), 2x MSAA and 2560x1440 output.
+
+The earlier 18.031 ms spike was intermittent. Local creation timers in
+the control found a 7.299 ms committed 512x512 BC5 allocation in an
+8.462 ms texture zone at interval 63, with no free heap space. That
+whole interval was 16.149 ms. This identifies a stall mechanism, but
+cannot retrospectively attribute the previous spike to it.
+
+Intervals are relative to the first 1599-draw frame. In the profiled
+pair the large load at interval 11 restarted the window. Counts below
+cover intervals 12–75. Times are aggregate CPU milliseconds.
+
+| Profiled path | Creations | Committed | Creation ms | Texture zone ms | Peak texture zone ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Shared memory | 58 | 47 | 25.260 | 92.84 | 8.462 |
+| Streaming | 63 | 7 | 6.871 | 74.25 | 1.872 |
+
+Workloads varied. In intervals 76–120 the texture total increased from
+69.35 to 76.78 ms. The trial reached 16 heaps vs 13 in the control.
+Interval 1 of the instrumented trial took 53.506 ms including 46.969 ms
+waiting on a fence. This preceded the first additional heap at interval
+34. Peak temperatures in the instrumented pair were 74.72 and 73.56 C.
+
+Without the local creation timers, intervals 1–120 after the initial
+heavy frame gave the following results. Each row is one run. The two
+fork variants share other changes relative to the stock plugin.
+
+| Path | Initial ms | Swaps/s | p95 ms | >25 ms | Texture peak 10–120 ms | Peak C | Peak W |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stock plugin | 113.905 | 56.23 | 25.854 | 8 | 6.925 | 72.56 | 104.57 |
+| Prior combined run with shorter wait | 63.295 | 59.47 | 17.260 | 1 | 18.031 | 72.09 | 105.97 |
+| Streaming with shorter wait | 50.911 | 58.91 | 19.159 | 1 | 4.600 | 74.50 | 113.81 |
+
+The clean streaming run had a 25.882 ms interval including 19.849 ms
+of fence wait. The last 67 intervals averaged 60.00 guest swaps/s
+over about 1.12 seconds. Neither an overall pacing gain over the prior
+trial nor lower heat was demonstrated. Display timing remains unmeasured.
+
+Two 2560x1440 captures per run followed the timing dump. In the first
+stock and instrumented streaming captures with matching framing, mean
+absolute RGB difference on an 8-pixel grid was 1.62/255 over 57,600
+points. Two stock frames differed by 4.85/255 as snow and characters
+moved. No obvious missing textures or shadows were visible in the
+previews. The clean streaming camera ended at a different angle despite
+identical inputs. Its image and timing are not a matched comparison.
+Interval 2 still had 1847 vs 1925 draws. Exact parity is open.
+
+Release builds succeeded with SDK warnings and 16 targeted tests passed.
+All four logs shared two missing update device errors. Keep the trial
+opt-in pending longer tests, cache pressure and reproducible camera
+alignment. The installed game was untouched. Test files were restored.

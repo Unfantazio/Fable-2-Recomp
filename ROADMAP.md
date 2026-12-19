@@ -22,7 +22,10 @@
   - [x] Separate resource creation, guest memory requests and conversion command recording on the first heavy frame. Compare CPU costs with bounded D3D12 texture heaps.
   - [x] Measure sparse allocations and upload pool requests, test batching and separate the scene transition from a short camera sweep.
   - [x] Trace command production across the five transition stalls and compare the opt-in shorter queue wait at a guest limit of 60.
-  - [ ] Compare the adjacent frame with 1925 vs 1847 draws, verify transition timing and isolate the remaining texture spikes before enabling the shorter wait by default.
+  - [x] Measure individual texture creations during the camera sweep and compare bounded streaming allocation with the shared memory control.
+  - [ ] Trace the first post-load fence waits (19.849–46.969 ms in the streaming runs) and separate queued GPU work from CPU stalls.
+  - [ ] Lock the camera pose for image checks and investigate 1925 vs 1847 draws at interval 2. Verify transition timing before enabling the shorter wait by default.
+  - [ ] Check late texture fallback after the 64-frame window and reproduce the intermittent 18 ms spike before claiming it is fixed.
   - [ ] Check the memory trial under low VRAM and extended streaming.
   - [ ] Validate placement under memory pressure, eviction, cache resets, different scenes and adapters before considering it for the default build.
   - The direct HDR shader trial is inapplicable at 2x. The SDK requires unscaled rendering for that path.
