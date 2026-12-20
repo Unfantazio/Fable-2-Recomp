@@ -115,7 +115,9 @@ def temporary_source(path: Path, original: bytes, candidate: bytes):
 
 @contextmanager
 def overlay(sdk: Path, texture_heaps: bool = False, shared_memory: bool = False,
-            streaming: bool = False):
+            streaming: bool = False, direct_depth: bool = False):
+    if direct_depth and not streaming:
+        raise ValueError("Use --direct-depth with --streaming")
     shared_memory = shared_memory or streaming
     with ExitStack() as edits:
         if texture_heaps or shared_memory:
@@ -127,6 +129,8 @@ def overlay(sdk: Path, texture_heaps: bool = False, shared_memory: bool = False,
             if streaming:
                 sources.update(UPLOAD_SOURCES)
                 patches.extend(["streaming.patch", "upload-overlap.patch"])
+                if direct_depth:
+                    patches.append("direct-depth.patch")
             edits.enter_context(patched_sources(sdk, sources, patches))
         original = checked_source(sdk / SOURCE, SOURCE_SHA256)
         candidate = specialize(original.decode().replace("\r\n", "\n")).encode()
@@ -148,6 +152,17 @@ def patched_sources(sdk: Path, sources, patches):
             patch = Path(__file__).with_name(patch_name).read_bytes()
             subprocess.run(["git", "-c", "core.autocrlf=false", "apply", "--no-index", "-"],
                            cwd=tmp, input=patch.replace(b"\r\n", b"\n"), check=True)
+        if "direct-depth.patch" in patches:
+            shader = Path(__file__).with_name("depth_uav.hlsl")
+            output = Path(tmp) / "depth_uav.h"
+            subprocess.run(["fxc", "/nologo", "/T", "cs_5_1", "/E", "main", "/O3",
+                            "/Vn", "depth_uav", "/Fh", str(output), str(shader)], check=True)
+            source = Path(tmp) / "src/graphics/d3d12/texture_cache.cpp"
+            marker = b'#include "depth_uav.h"'
+            data = source.read_bytes()
+            if data.count(marker) != 1:
+                raise ValueError("Expected one depth shader include")
+            source.write_bytes(data.replace(marker, output.read_bytes()))
         for name, original in originals.items():
             candidate = (Path(tmp) / name).read_bytes()
             edits.enter_context(temporary_source(sdk / name, original, candidate))
@@ -159,7 +174,7 @@ def pacing_overlay(sdk: Path):
 
 
 def build(root: Path, texture_heaps: bool = False, shared_memory: bool = False,
-          streaming: bool = False, host_pacing: bool = False) -> Path:
+          streaming: bool = False, host_pacing: bool = False, direct_depth: bool = False) -> Path:
     """Use a configured release build. Restore the stock SDK after copying the DLL."""
     sdk = root / "thirdparty/rexglue-sdk"
     tree = root / "out/build/runtime-sdk"
@@ -176,6 +191,10 @@ def build(root: Path, texture_heaps: bool = False, shared_memory: bool = False,
             raise ValueError("Use --host-pacing alone or with --streaming")
         variant = "host-pacing-streaming" if streaming else "host-pacing"
         targets.append("rexruntime.dll")
+    if direct_depth:
+        if not streaming:
+            raise ValueError("Use --direct-depth with --streaming")
+        variant += "-direct-depth"
     target = root / "out" / variant / "rexgpu-xenos.dll"
     target.parent.mkdir(parents=True, exist_ok=True)
     command = ["cmake", "--build", str(tree), "--target", *targets, "--config", "Release"]
@@ -185,7 +204,7 @@ def build(root: Path, texture_heaps: bool = False, shared_memory: bool = False,
             if host_pacing:
                 edits.enter_context(pacing_overlay(sdk))
             if not host_pacing or streaming:
-                edits.enter_context(overlay(sdk, texture_heaps, shared_memory, streaming))
+                edits.enter_context(overlay(sdk, texture_heaps, shared_memory, streaming, direct_depth))
             compiled = True
             subprocess.run(command, cwd=root, check=True)
             for name in targets:
@@ -207,5 +226,8 @@ if __name__ == "__main__":
                         help="Include shared memory and extend small texture allocation after bursts")
     parser.add_argument("--host-pacing", action="store_true",
                         help="Build the runtime and GPU plugin with optional D3D12 60/60 pacing")
+    parser.add_argument("--direct-depth", action="store_true",
+                        help="Add optional direct 2x depth loads to --streaming (requires FXC)")
     args = parser.parse_args()
-    print(build(ROOT, args.texture_heaps, args.shared_memory, args.streaming, args.host_pacing))
+    print(build(ROOT, args.texture_heaps, args.shared_memory, args.streaming, args.host_pacing,
+                args.direct_depth))

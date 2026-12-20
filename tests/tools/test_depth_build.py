@@ -137,6 +137,70 @@ def test_memory_overlay_isolated_and_reversible(texture_sources):
         assert (sdk / name).read_bytes() == original[name]
 
 
+def test_direct_depth_overlay_and_restore(texture_sources):
+    sdk = texture_sources
+    with pytest.raises(ValueError, match="streaming"), tool["overlay"](sdk, direct_depth=True):
+        pytest.fail("accepted missing dependency")
+    if not shutil.which("fxc"):
+        pytest.skip("Windows SDK FXC unavailable")
+    originals = {sdk / n: (sdk / n).read_bytes() for n in tool["TEXTURE_SOURCES"]}
+    path = sdk / "src/graphics/d3d12/texture_cache.cpp"
+    with tool["overlay"](sdk, streaming=True):
+        assert b"d3d12_load_depth_directly" not in path.read_bytes()
+    with tool["overlay"](sdk, streaming=True, direct_depth=True):
+        source = path.read_text()
+        assert "REXCVAR_DEFINE_BOOL(d3d12_load_depth_directly, false," in source
+        assert "const BYTE depth_uav[]" in source
+        assert '#include "depth_uav.h"' not in source
+    assert all(path.read_bytes() == original for path, original in originals.items())
+
+
+def test_direct_depth_addressing(tmp_path):
+    """Compare the HLSL group address to the SDK for all three measured layouts."""
+    compiler = shutil.which("clang++") or shutil.which("g++")
+    util = ROOT / "thirdparty/rexglue-sdk/src/graphics/pipeline/texture/util.cpp"
+    if not compiler or not util.exists():
+        pytest.skip("C++ compiler or SDK unavailable")
+    shader = (ROOT / "tools/depth/depth_uav.hlsl").read_text()
+    body = shader[shader.index("  uint x ="):shader.index("  float4 left =")]
+    sdk = util.read_text(encoding="utf-8")
+    start = sdk.index("int32_t GetTiledOffset2D(")
+    reference = sdk[start:sdk.index("\n}", start) + 2]
+    source = """
+#include <cassert>
+#include <cstdint>
+using uint = uint32_t;
+namespace xenos { constexpr uint kTextureTileWidthHeight = 32; }
+namespace rex { uint align(uint a, uint b) { return (a + b - 1) & ~(b - 1); } }
+""" + reference + """
+struct Thread { uint x, y; };
+uint address_of(Thread id, uint pitch) {
+""" + body + """
+  return index;
+}
+void check(uint w, uint h, uint pitch) {
+  for (uint y = 0; y < 2 * h; ++y) {
+    for (uint x = 0; x < w; x += 4) {
+      uint i = address_of({x / 4, y}, pitch);
+      uint base = GetTiledOffset2D(x, y / 2, pitch, 2);
+      assert(i == base / 4 + y % 2);
+      assert(i + 2 < pitch * rex::align(h, 32));
+    }
+  }
+}
+int main() {
+  check(1024, 1024, 1024);
+  check(1120, 720, 1120);
+  check(1280, 720, 1280);
+  check(36, 35, 64);
+}
+"""
+    exe = tmp_path / "addresses.exe"
+    subprocess.run([compiler, "-std=c++17", "-x", "c++", "-", "-o", str(exe)],
+                   cwd=tmp_path, input=source, text=True, check=True)
+    subprocess.run([exe], cwd=tmp_path, check=True)
+
+
 def test_upload_overlap_guards(texture_sources, tmp_path):
     """Run the actual draw-boundary decision with controlled clock and fence values."""
     compiler = shutil.which("clang++") or shutil.which("g++")

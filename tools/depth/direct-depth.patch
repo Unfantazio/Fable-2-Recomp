@@ -1,0 +1,112 @@
+--- a/src/graphics/d3d12/texture_cache.cpp
++++ b/src/graphics/d3d12/texture_cache.cpp
+@@ -34,4 +34,8 @@
+
+ namespace rex::graphics::d3d12 {
++
++REXCVAR_DEFINE_BOOL(d3d12_load_depth_directly, false, "GPU/D3D12",
++                    "Write 2x tiled float depth directly to the sampling texture")
++    .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
+
+ // Generated with `xb buildshaders`.
+@@ -52,4 +56,5 @@
+ #include "../shaders/bytecode/d3d12_5_1/texture_load_depth_float_cs.h"
+ #include "../shaders/bytecode/d3d12_5_1/texture_load_depth_float_scaled_cs.h"
++#include "depth_uav.h"
+ #include "../shaders/bytecode/d3d12_5_1/texture_load_depth_unorm_cs.h"
+ #include "../shaders/bytecode/d3d12_5_1/texture_load_depth_unorm_scaled_cs.h"
+@@ -559,4 +564,9 @@
+
+   // Create the loading pipelines.
++  if (REXCVAR_GET(d3d12_load_depth_directly) && draw_resolution_scale_x() == 2 &&
++      draw_resolution_scale_y() == 2) {
++    scaled_depth_pipeline_.Attach(ui::d3d12::util::CreateComputePipeline(
++        device, shaders::depth_uav, sizeof(shaders::depth_uav), load_root_signature_.Get()));
++  }
+   for (size_t i = 0; i < kLoadShaderCount; ++i) {
+     const D3D12_SHADER_BYTECODE& current_load_shader_code = load_shader_code[i];
+@@ -1568,4 +1578,12 @@
+ }
+
++bool D3D12TextureCache::IsDirectDepth(TextureKey key) const {
++  return key.scaled_resolve && key.format == xenos::TextureFormat::k_24_8_FLOAT &&
++         key.endianness == xenos::Endian::k8in32 && key.tiled && !key.signed_separate &&
++         key.dimension == xenos::DataDimension::k2DOrStacked &&
++         !key.depth_or_array_size_minus_1 && !key.mip_max_level &&
++         key.GetWidth() >= 32 && key.GetHeight() >= 32 && !(key.GetWidth() & 3);
++}
++
+ std::unique_ptr<TextureCache::Texture> D3D12TextureCache::CreateTexture(TextureKey key) {
+   D3D12_RESOURCE_DESC desc;
+@@ -1598,4 +1616,7 @@
+   const ui::d3d12::D3D12Provider& provider = command_processor_.GetD3D12Provider();
+   ID3D12Device* device = provider.GetDevice();
++  if (scaled_depth_pipeline_ && IsDirectDepth(key) && desc.Format == DXGI_FORMAT_R32_FLOAT) {
++    desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
++  }
+   // Assuming untiling will be the next operation.
+   D3D12_RESOURCE_STATES resource_state = D3D12_RESOURCE_STATE_COPY_DEST;
+@@ -1649,8 +1670,13 @@
+
+   Microsoft::WRL::ComPtr<ID3D12Resource> resource;
+-  if (FAILED(device->CreateCommittedResource(&ui::d3d12::util::kHeapPropertiesDefault,
+-                                             provider.GetHeapFlagCreateNotZeroed(), &desc,
+-                                             resource_state, nullptr, IID_PPV_ARGS(&resource)))) {
+-    return nullptr;
++  auto create = [&]() {
++    return device->CreateCommittedResource(&ui::d3d12::util::kHeapPropertiesDefault,
++                                           provider.GetHeapFlagCreateNotZeroed(), &desc,
++                                           resource_state, nullptr, IID_PPV_ARGS(&resource));
++  };
++  if (FAILED(create())) {
++    if (desc.Flags == D3D12_RESOURCE_FLAG_NONE) return nullptr;
++    desc.Flags = D3D12_RESOURCE_FLAG_NONE;
++    if (FAILED(create())) return nullptr;
+   }
+   return std::unique_ptr<Texture>(new D3D12Texture(*this, key, resource.Get(), resource_state));
+@@ -1720,4 +1746,36 @@
+   uint32_t texture_resolution_scale_x = texture_resolution_scaled ? draw_resolution_scale_x() : 1;
+   uint32_t texture_resolution_scale_y = texture_resolution_scaled ? draw_resolution_scale_y() : 1;
++
++  if (scaled_depth_pipeline_ && load_base && !level_last && level_packed &&
++      !is_3d_tiling && IsDirectDepth(texture_key) &&
++      (d3d12_texture.resource()->GetDesc().Flags & D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS)) {
++    ui::d3d12::util::DescriptorCpuGpuHandlePair views[2];
++    if (!command_processor_.RequestOneUseSingleViewDescriptors(2, views) ||
++        !MakeScaledResolveRangeCurrent(texture_key.base_page << 12,
++                                       d3d12_texture.GetGuestBaseSize(), 4)) {
++      return false;
++    }
++    TransitionCurrentScaledResolveRange(D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
++    CreateCurrentScaledResolveRangeUintPow2SRV(views[0].first, 4);
++    auto* resource = d3d12_texture.resource();
++    device->CreateUnorderedAccessView(resource, nullptr, nullptr, views[1].first);
++    constexpr auto state = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
++    auto previous = d3d12_texture.SetResourceState(state);
++    if (previous == state) {
++      command_processor_.PushUAVBarrier(resource);
++    } else {
++      command_processor_.PushTransitionBarrier(resource, previous, state);
++    }
++    command_processor_.SetExternalPipeline(scaled_depth_pipeline_.Get());
++    command_list.D3DSetComputeRootSignature(load_root_signature_.Get());
++    const uint32_t layout[] = {guest_layout.base.row_pitch_bytes / 4, width * 2, height * 2};
++    command_list.D3DSetComputeRoot32BitConstants(0, 3, layout, 0);
++    command_list.D3DSetComputeRootDescriptorTable(1, views[0].second);
++    command_list.D3DSetComputeRootDescriptorTable(2, views[1].second);
++    command_processor_.SubmitBarriers();
++    command_list.D3DDispatch((width + 31) / 32, (height + 3) / 4, 1);
++    d3d12_texture.MarkAsUsed();
++    return true;
++  }
+
+   // The loop counter can mean two things depending on whether the packed mip
+--- a/include/rex/graphics/d3d12/texture_cache.h
++++ b/include/rex/graphics/d3d12/texture_cache.h
+@@ -423,4 +423,6 @@
+
+   LoadShaderIndex GetLoadShaderIndex(TextureKey key) const;
++  bool IsDirectDepth(TextureKey key) const;
++  Microsoft::WRL::ComPtr<ID3D12PipelineState> scaled_depth_pipeline_;
+
+   static constexpr bool AreDimensionsCompatible(xenos::FetchOpDimension binding_dimension,
