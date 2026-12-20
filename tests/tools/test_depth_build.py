@@ -72,7 +72,7 @@ def test_concurrent_edit_is_preserved(tmp_path, cache):
 @pytest.fixture
 def texture_sources(tmp_path, cache):
     sdk = tmp_path / "thirdparty/rexglue-sdk"
-    for name in (*tool["TEXTURE_SOURCES"], *tool["MEMORY_SOURCES"]):
+    for name in (*tool["TEXTURE_SOURCES"], *tool["MEMORY_SOURCES"], *tool["UPLOAD_SOURCES"]):
         target = sdk / name
         target.parent.mkdir(parents=True, exist_ok=True)
         data = (ROOT / "thirdparty/rexglue-sdk" / name).read_text(encoding="utf-8")
@@ -135,6 +135,67 @@ def test_memory_overlay_isolated_and_reversible(texture_sources):
     assert header.read_bytes() == b"edited"
     for name in tool["TEXTURE_SOURCES"]:
         assert (sdk / name).read_bytes() == original[name]
+
+
+def test_upload_overlap_guards(texture_sources, tmp_path):
+    """Run the actual draw-boundary decision with controlled clock and fence values."""
+    compiler = shutil.which("clang++") or shutil.which("g++")
+    if not compiler:
+        pytest.skip("C++ compiler unavailable")
+    sdk = texture_sources
+    files = [sdk / name for name in (*tool["UPLOAD_SOURCES"], *tool["TEXTURE_SOURCES"])]
+    originals = [p.read_bytes() for p in files]
+    cp = sdk / "src/graphics/d3d12/command_processor.cpp"
+    with tool["overlay"](sdk, shared_memory=True):
+        assert "d3d12_overlap_texture_uploads" not in cp.read_text()
+    with tool["overlay"](sdk, streaming=True):
+        source = cp.read_text()
+        assert "REXCVAR_DEFINE_BOOL(d3d12_overlap_texture_uploads, false," in source
+        begin = source.index("  if (upload_overlap_available_ &&")
+        block = source[begin:source.index("  if (!BeginSubmission(true))", begin)]
+    assert [p.read_bytes() for p in files] == originals
+    test = """
+#include <cassert>
+#include <chrono>
+struct Trial {
+  bool upload_overlap_available_ = true, submission_open_ = true, frame_open_ = true;
+  bool list_has_copy_ = true, scratch_buffer_used_ = false, pipelines_ready = true;
+  struct { bool valid = false; } active_occlusion_query_;
+  unsigned list_texture_start_ = 10, created = 42, submission_current_ = 8, done = 7;
+  int attempts = 0;
+  std::chrono::microseconds now{8334}, list_started_{0};
+  unsigned textures_created_this_frame() { return created; }
+  unsigned GetCompletedValue() { return done; }
+  bool CanEndSubmissionImmediately() { return pipelines_ready; }
+  void EndSubmission(bool swap) { assert(!swap); ++attempts; }
+  void draw() {
+    auto* texture_cache_ = this;
+    auto* submission_fence_ = this;
+""" + block.replace("std::chrono::steady_clock::now()", "now") + """
+  }
+};
+int main() {
+  Trial t;
+  t.draw(); t.draw();
+  assert(t.attempts == 1);
+#define BLOCK(change) { Trial v; v.change; v.draw(); assert(v.attempts == 0); }
+  BLOCK(upload_overlap_available_ = false)
+  BLOCK(submission_open_ = false)
+  BLOCK(frame_open_ = false)
+  BLOCK(list_has_copy_ = false)
+  BLOCK(scratch_buffer_used_ = true)
+  BLOCK(active_occlusion_query_.valid = true)
+  BLOCK(pipelines_ready = false)
+  BLOCK(created = 41)
+  BLOCK(done = 6)
+  BLOCK(done = ~0u)
+  BLOCK(now = std::chrono::microseconds(8333))
+}
+"""
+    exe = tmp_path / "overlap.exe"
+    subprocess.run([compiler, "-std=c++17", "-x", "c++", "-", "-o", str(exe)],
+                   cwd=tmp_path, input=test, text=True, check=True)
+    subprocess.run([exe], cwd=tmp_path, check=True)
 
 
 def test_streaming_window_and_heap_limits(texture_sources):

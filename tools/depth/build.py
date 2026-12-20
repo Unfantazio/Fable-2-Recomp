@@ -26,6 +26,12 @@ TEXTURE_SOURCES = {
     Path("include/rex/graphics/d3d12/texture_cache.h"):
         "91953de6a70d33b01ea24d509cf6223cede0dd48af38a09876d249d4ff456440",
 }
+UPLOAD_SOURCES = {
+    Path("include/rex/graphics/d3d12/command_processor.h"):
+        "341f9c339907d5143a579142576ff101aacf7e35b2036960b6fffd1478af88c8",
+    Path("src/graphics/d3d12/command_processor.cpp"):
+        "e1d21637f8438e977346f5701c6facd4416576d24fcad05e40b482e9ca19fec0",
+}
 MEMORY_SOURCES = {
     Path("src/graphics/d3d12/shared_memory.cpp"):
         "59cdbfc8bf161788fc1fa6217a2a9e39648090a90db3c7e915f7b65fd4f281c6",
@@ -119,7 +125,8 @@ def overlay(sdk: Path, texture_heaps: bool = False, shared_memory: bool = False,
                 sources.update(MEMORY_SOURCES)
                 patches.append("shared-memory.patch")
             if streaming:
-                patches.append("streaming.patch")
+                sources.update(UPLOAD_SOURCES)
+                patches.extend(["streaming.patch", "upload-overlap.patch"])
             edits.enter_context(patched_sources(sdk, sources, patches))
         original = checked_source(sdk / SOURCE, SOURCE_SHA256)
         candidate = specialize(original.decode().replace("\r\n", "\n")).encode()
