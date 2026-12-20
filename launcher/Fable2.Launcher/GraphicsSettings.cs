@@ -8,6 +8,10 @@ public static class GraphicsSettings
     public const string AllowTearingKey = "d3d12_allow_variable_refresh_rate_and_tearing";
     public const string PrewarmKey = "rt_pipeline_prewarm";
     public const string FreshFramesKey = "d3d12_prefer_fresh_frames";
+    public const string UploadOverlapKey = "d3d12_overlap_texture_uploads";
+
+    public static bool HasUploadOverlapOption(string directory) =>
+        ContainsOption(Path.Combine(directory, "rexgpu-xenos.dll"), UploadOverlapKey);
 
     public static bool HasFreshFramesOption(string directory) =>
         ContainsOption(Path.Combine(directory, "rexruntime.dll"), FreshFramesKey) &&
@@ -51,6 +55,7 @@ public static class GraphicsSettings
         "resolution", "window_width", "window_height", "resolution_scale",
         "anisotropic_override", "swap_post_effect", "vsync", "fullscreen", "fullscreen_exclusive",
         "frame_limit", "guest_vblank_pacing", "host_frame_limit", AllowTearingKey, PrewarmKey, FreshFramesKey,
+        UploadOverlapKey,
         // The footer's Renderer picker: the game's gpu_plugin cvar -- "xenos"
         // (D3D12 on Windows, Vulkan on Linux) or "xenos-vulkan" (Vulkan). It
         // is an SDK cvar, not a GraphicsSettings value: CollectSettings()
@@ -61,7 +66,7 @@ public static class GraphicsSettings
     public static Dictionary<string, string> Create(string resolution, string scale,
         string anisotropic, string antiAliasing, string displayMode, bool vsync,
         string frameLimit = "0", string hostFrameLimit = "0", bool? preventTearing = null,
-        bool? prewarm = null, bool? freshFrames = null)
+        bool? prewarm = null, bool? freshFrames = null, bool? uploadOverlap = null)
     {
         (int width, int height) = resolution switch
         {
@@ -102,6 +107,8 @@ public static class GraphicsSettings
             settings[PrewarmKey] = prewarm.Value ? "true" : "false";
         if (freshFrames.HasValue)
             settings[FreshFramesKey] = freshFrames.Value ? "true" : "false";
+        if (uploadOverlap.HasValue)
+            settings[UploadOverlapKey] = uploadOverlap.Value ? "true" : "false";
         return settings;
     }
 }

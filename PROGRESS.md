@@ -856,3 +856,61 @@ Preview images showed no obvious missing geometry or textures. Poses
 differed. Scanout, tearing, image parity, long sessions, game logic and
 other displays remain unverified. Keep the option disabled by default.
 SDK and isolated test files were restored. No installed files changed.
+
+## Texture uploads during the first scene (2026-12-20)
+
+Compared himdo 5162170 (SDK bc85af4) with fork 87c6449. The original
+D3D12 backend already submits at primary buffer boundaries and waits
+for the previous guest submission at frame start. Kept the wait.
+The earlier experiment that split repeatedly after texture creation
+remains rejected. This trial permits **one** extra submission per frame
+after a copy request, 32 new textures, 8.334 ms of recording and a
+completed prior guest submission. See tools/depth/README.md for guards.
+
+Local probes used GPU timestamps at list boundaries, copies and every
+96 draws, calibrated to QPC. Results were read after fence completion.
+In the fork control the 46.66 ms wait overlapped 45.11 ms of GPU list
+spans. The CPU returned 0.10 ms after the final timestamp. The third
+list took 33.19 ms to record and 32.63 ms on the queue. The gap between
+GPU timestamps ending list two and starting list three was 27.79 ms.
+Other work may occupy this gap. It does not prove the GPU was idle.
+
+The instrumented prototype split the 457 draws of list three into
+74 and 383. The corresponding gap fell to 5.47 ms and the first part
+ran for 18.07 ms while the CPU prepared more commands. The last list
+also ran faster (12.48 to 4.52 ms). Clock variation can affect these
+times. The release build exposes the option only on compatible plugins,
+defaults it off and requires frame sync.
+
+Short AC runs with the same copied save, warm cache, scripted camera
+turn, frame recorder level 2, 60/60 caps, VSync on and swap-chain
+tearing disallowed. Scene 1120x720 at 2x gives 2240x1440 internally,
+2x MSAA, 2560x1440 output. The upstream GPU control used the same fork
+executable with shorter guest waits disabled and stock presentation.
+Fork runs used streaming, shorter waits and fresh-frame pacing.
+Frame 0 had 1599 draws and frame 1 had 1590. Frame 2 had 1925 in
+the upstream run versus 1847 on the fork. Fence time is inside frame 1.
+Rates and counts cover guest intervals 1–120. Times in ms.
+
+| Path | Frame 0 | Fence | Sum 0–5 | Swaps/s | >25 ms | Peak °C / W |
+|---|---:|---:|---:|---:|---:|---:|
+| Upstream GPU, probes | 112.94 | 17.56 | 268.27 | 56.26 | 8 | 72.16 / 123.31 |
+| Fork, probes | 58.67 | 46.65 | 254.80 | 56.78 | 4 | 71.69 / 116.30 |
+| Prototype, probes | 60.91 | 17.70 | 155.03 | 59.25 | 1 | 72.59 / 110.13 |
+| Release on | 60.95 | 32.10 | 193.25 | 58.67 | 3 | 73.56 / 111.92 |
+| Release off | 58.73 | 44.86 | 202.22 | 58.24 | 2 | 73.31 / 113.08 |
+
+The last two rows use identical binaries without GPU probes. The console
+confirmed the switch both ways. With overlap, the first two intervals
+fell from 110.95 to 100.44 ms but the first four rose from 169.15 to
+171.88 ms. Interval 3 grew from 16.95 to 32.88 ms. The six-interval
+saving was 8.97 ms and the first 121 intervals saved 12.58 ms in this
+pair. The camera window (intervals 20–120) averaged 59.99 on versus
+60.00 off. One pair cannot establish a consistent reduction in hitches
+or heat. The test cutoff was 75 °C. Leave the option off by default.
+
+Builds passed with warnings. Launcher configuration tests and 18 focused
+tests passed, including the split guards and restoration of SDK files.
+Screenshots showed no obvious missing geometry or textures. Camera poses
+varied. Scanout, tearing, image parity, long sessions, game logic and
+other hardware remain unverified. Only the isolated copy was run.

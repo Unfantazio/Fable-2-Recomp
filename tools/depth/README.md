@@ -104,6 +104,28 @@ frame dump so readback does not affect the timed sample. Compare with
 the stock plugin as well as the shared memory control. A moving scene
 will differ between captures even at identical settings.
 
+## Load textures while drawing (experimental)
+
+This switch is off by default. It requires the fork launcher, a D3D12
+plugin built with `--streaming` and GPU frame sync. Enable the switch
+in Graphics, then check `cvar d3d12_overlap_texture_uploads` and
+`cvar gpu_sync_at_frame_start` in the console. Both should read true.
+Uncheck the switch to restore normal submission timing.
+
+During a large texture load the GPU can run out of work while the CPU
+records a long command list. At a draw boundary the plugin can submit
+the recorded part once per frame. The list must include a copy request,
+at least 32 new textures and at least 8.334 ms of recording time. The
+previous guest submission must be complete. An open occlusion query,
+busy scratch buffer or pending pipeline creation prevents the split.
+Frame-start synchronization stays in place. The extra command list
+can add overhead, so compare both settings on the same save.
+
+Measure the first six guest intervals starting with the first heavy scene
+frame. Compare their sum alongside the second interval's fence wait.
+Record the camera sweep separately. A short wait can also mean the CPU
+spent more time preparing the first frame.
+
 ## Capturing a slow transition
 
 Use the matching source build's host console. Enter `cvar frame_recorder 1`

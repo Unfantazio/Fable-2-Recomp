@@ -77,6 +77,25 @@ try
                 saved["frame_limit"] == "60" && saved["host_frame_limit"] == "60", "60/60 sync changed");
     }
     string plugin = Path.Combine(testDirectory, "rexgpu-xenos.dll");
+    Require(!windowed.ContainsKey(GraphicsSettings.UploadOverlapKey), "unexpected texture setting");
+    Require(!GraphicsSettings.HasUploadOverlapOption(testDirectory), "old plugin accepted for overlap");
+    File.WriteAllText(plugin, "d3d12_overlap_texture_uploads_extra\0");
+    Require(!GraphicsSettings.HasUploadOverlapOption(testDirectory), "partial upload match accepted");
+    File.WriteAllText(plugin, new string('x', 65530) + "d3d12_overlap_texture_uploads\0");
+    Require(GraphicsSettings.HasUploadOverlapOption(testDirectory), "missed split upload name");
+    foreach (bool enabled in new[] { true, false })
+    {
+        var options = GraphicsSettings.Create("1440p", "2", "5", "none", "borderless", true,
+                                              "60", "60", true, true, true, enabled);
+        LauncherConfigFile.WriteValues(configPath, options, GraphicsSettings.ManagedKeys);
+        var saved = LauncherConfigFile.ReadValues(configPath);
+        Require(saved[GraphicsSettings.UploadOverlapKey] == (enabled ? "true" : "false"), "upload flag lost");
+        Require(saved[GraphicsSettings.FreshFramesKey] == "true" && saved[GraphicsSettings.PrewarmKey] == "true" &&
+                saved["resolution_scale"] == "2" && saved["vsync"] == "true", "upload changed graphics settings");
+        LauncherConfigFile.WriteValues(configPath, windowed, GraphicsSettings.ManagedKeys);
+        Require(LauncherConfigFile.ReadValues(configPath)[GraphicsSettings.UploadOverlapKey] ==
+                saved[GraphicsSettings.UploadOverlapKey], "unsupported plugin overwrote upload flag");
+    }
     Require(!GraphicsSettings.HasPrewarmOption(testDirectory), "missing plugin accepted");
     File.WriteAllText(plugin, "rt_pipeline_prewarm_extra\0");
     Require(!GraphicsSettings.HasPrewarmOption(testDirectory), "partial match accepted");

@@ -25,7 +25,8 @@
   - [x] Measure individual texture creations during the camera sweep and compare bounded streaming allocation with the shared memory control.
   - [x] Measure direct queue execution and CPU wake-up time at the first post-load fence. Reject early submission after two slower trials.
   - [x] Align clock readings with GPU list and copy markers across the first four frames without changing frame sync or power policy.
-  - [ ] Reproduce the 46.969 ms fence outlier with low-overhead telemetry. Check for driver contention without rapid NVAPI polling.
+  - [x] Reproduce the long post-load wait and align it with GPU timestamps without rapid NVAPI polling. The 46.65 ms sample overlapped 45.11 ms of direct queue spans.
+  - [ ] Validate the optional upload split across more scenes and GPU clocks. Check remaining queue stalls and driver contention before enabling it by default.
   - [x] Compare host frame limiting and VSync gate decisions with guest swaps and DXGI presentation gaps under the same time window.
   - [ ] Repeat the opt-in 60/60 trial across scene transitions. Check scanout intervals, GPU power and the first five fence waits before considering a default change.
   - [ ] Lock the camera pose for image checks and investigate 1925 vs 1847 draws at interval 2. Verify transition timing before enabling the shorter wait by default.
