@@ -41,6 +41,7 @@ public partial class MainWindow : Window
     private bool _hasPrewarmOption;
     private bool _hasFreshFramesOption;
     private bool _hasUploadOverlapOption;
+    private bool _hasDirectDepthOption;
     private bool? _hasTransitionWaitOption;
     private bool _loading = true;
 
@@ -238,7 +239,9 @@ public partial class MainWindow : Window
         FreshFramesLabel.Text = Localization.GetText("Launcher_LabelFreshFrames");
         FreshFramesDescription.Text = Localization.GetText("Launcher_DescriptionFreshFrames");
         UploadOverlapLabel.Text = Localization.GetText("Launcher_LabelUploadOverlap");
+        DirectDepthLabel.Text = Localization.GetText("Launcher_LabelDirectDepth");
         UploadOverlapDescription.Text = Localization.GetText("Launcher_DescriptionUploadOverlap");
+        DirectDepthDescription.Text = Localization.GetText("Launcher_DescriptionDirectDepth");
         InternalScaleDescription.Text = Localization.GetText("Launcher_DescriptionInternalScale");
         HostKeyToGuestInputLabel.Text = Localization.GetText("Launcher_FieldHostKeyToGuestInput");
         AddBindingButton.Content = Localization.GetText("Launcher_ButtonAddBinding");
@@ -613,6 +616,7 @@ public partial class MainWindow : Window
         _hasPrewarmOption = OperatingSystem.IsWindows() && GraphicsSettings.HasPrewarmOption(_executableDirectory);
         _hasFreshFramesOption = OperatingSystem.IsWindows() && GraphicsSettings.HasFreshFramesOption(_executableDirectory);
         _hasUploadOverlapOption = OperatingSystem.IsWindows() && GraphicsSettings.HasUploadOverlapOption(_executableDirectory);
+        _hasDirectDepthOption = OperatingSystem.IsWindows() && GraphicsSettings.HasDirectDepthOption(_executableDirectory);
         _hasTransitionWaitOption = null;
         RefreshLocaleMenu();
         LauncherState.SaveGameDirectory(_gameDirectory);
@@ -723,6 +727,7 @@ public partial class MainWindow : Window
             PrewarmCheck.IsChecked = ParseBool(GetValue(GraphicsSettings.PrewarmKey, "false"), false);
             FreshFramesCheck.IsChecked = ParseBool(GetValue(GraphicsSettings.FreshFramesKey, "false"), false);
             UploadOverlapCheck.IsChecked = ParseBool(GetValue(GraphicsSettings.UploadOverlapKey, "false"), false);
+            DirectDepthCheck.IsChecked = ParseBool(GetValue(GraphicsSettings.DirectDepthKey, "false"), false);
 
         }
         finally { _loading = false; }
@@ -766,7 +771,8 @@ public partial class MainWindow : Window
             IsD3D12Selected() ? PreventTearingCheck.IsChecked == true : null,
             IsD3D12Selected() && _hasPrewarmOption ? PrewarmCheck.IsChecked == true : null,
             IsD3D12Selected() && _hasFreshFramesOption ? FreshFramesCheck.IsChecked == true : null,
-            IsD3D12Selected() && _hasUploadOverlapOption ? UploadOverlapCheck.IsChecked == true : null);
+            IsD3D12Selected() && _hasUploadOverlapOption ? UploadOverlapCheck.IsChecked == true : null,
+            IsD3D12Selected() && _hasDirectDepthOption ? DirectDepthCheck.IsChecked == true : null);
         // The renderer is the gpu_plugin cvar: the combo's tag, quoted like the
         // other string cvals (toml++ rejects a bare word and the SDK would
         // discard the whole of fable_2.toml over it).
@@ -867,6 +873,8 @@ public partial class MainWindow : Window
         PrewarmPanel.IsVisible = IsD3D12Selected() && _hasPrewarmOption;
         FreshFramesPanel.IsVisible = IsD3D12Selected() && _hasFreshFramesOption;
         UploadOverlapPanel.IsVisible = IsD3D12Selected() && _hasUploadOverlapOption;
+        DirectDepthPanel.IsVisible = IsD3D12Selected() && _hasDirectDepthOption;
+        DirectDepthCheck.IsEnabled = SelectedTag(RenderScaleCombo) == "2";
         FreshFramesCheck.IsEnabled = VsyncCheck.IsChecked == true && PreventTearingCheck.IsChecked == true &&
                                      SelectedTag(FrameLimitCombo) == "60" && SelectedTag(HostFrameLimitCombo) == "60";
         int scale = int.TryParse(SelectedTag(RenderScaleCombo), NumberStyles.Integer,

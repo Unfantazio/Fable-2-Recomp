@@ -262,6 +262,11 @@
   ru-ru = Отдавать приоритет новым кадрам игры при перерисовке интерфейса. Включите вертикальную синхронизацию, защиту от разрывов и оба ограничителя на 60 кадров/с.
   pt-br = Prioriza novos quadros do jogo em vez de redesenhar a interface. Requer os dois limites em 60 FPS, VSync e prevenção de cortes de imagem.
 
+[Launcher_DescriptionDirectDepth]
+  en = At 2× render scale, the GPU writes depth textures directly, skipping a temporary copy. This can save GPU time when drawing shadows. Restart the game to apply.
+  ru-ru = При масштабе 2× видеокарта записывает глубину сразу в текстуру, без промежуточного копирования. Это может ускорить отрисовку теней. Нужен перезапуск игры.
+  pt-br = Na escala 2×, a GPU grava a profundidade diretamente na textura, evitando uma cópia temporária. Isso pode acelerar a renderização de sombras. Reinicie o jogo para aplicar.
+
 [Launcher_DescriptionUploadOverlap]
   en = The GPU can start drawing while the CPU prepares textures. This may shorten pauses when entering a scene. Requires GPU frame sync.
   ru-ru = Видеокарта начинает рисовать кадр, пока процессор готовит текстуры. Это может сократить паузу при входе в локацию. Требуется синхронизация кадров с видеокартой.
@@ -470,6 +475,11 @@
   en = Prefer new frames (experimental)
   ru-ru = Приоритет новых кадров (экспериментально)
   pt-br = Priorizar novos quadros (experimental)
+
+[Launcher_LabelDirectDepth]
+  en = Skip extra depth copies at 2× (experimental)
+  ru-ru = Убрать лишние копии глубины при 2× (экспериментально)
+  pt-br = Evitar cópias extras de profundidade em 2× (experimental)
 
 [Launcher_LabelUploadOverlap]
   en = Load textures while drawing (experimental)

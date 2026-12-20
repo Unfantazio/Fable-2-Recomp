@@ -126,6 +126,24 @@ frame. Compare their sum alongside the second interval's fence wait.
 Record the camera sweep separately. A short wait can also mean the CPU
 spent more time preparing the first frame.
 
+## Skip extra depth copies at 2× (experimental)
+
+Use the Windows developer shell with FXC on PATH. Run
+`python tools/depth/build.py --streaming --host-pacing --direct-depth`.
+Use both DLLs in `out/host-pacing-streaming-direct-depth` with the matching
+fork build. The build compiles the HLSL in a temporary directory.
+
+Select D3D12 and 2× internal scale, enable the option and restart the game.
+Verify `cvar d3d12_load_depth_directly`. The setting defaults to false.
+Uncheck it and restart to restore the normal load path.
+
+The shader reads the existing scaled resolve buffer and expands tiled
+20e4 depth directly into a single R32_FLOAT texture. This avoids a
+scratch buffer copy. The resolve itself, half-pixel correction, sample
+selection and frame-start synchronization stay unchanged. Unsupported
+layouts and textures without unordered access use the SDK loader.
+Measure whole frames separately from texture loads.
+
 ## Capturing a slow transition
 
 Use the matching source build's host console. Enter `cvar frame_recorder 1`

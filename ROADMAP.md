@@ -27,6 +27,8 @@
   - [x] Align clock readings with GPU list and copy markers across the first four frames without changing frame sync or power policy.
   - [x] Reproduce the long post-load wait and align it with GPU timestamps without rapid NVAPI polling. The 46.65 ms sample overlapped 45.11 ms of direct queue spans.
   - [ ] Validate the optional upload split across more scenes and GPU clocks. Check remaining queue stalls and driver contention before enabling it by default.
+  - [x] Compare 2x tiled float depth loads against the SDK with readbacks and alternating GPU timestamps. The local saving did not reduce total hitch count in the release pair.
+  - [ ] Correlate guest command production with the new interval 8–9 idle gaps and the persistent second-frame wait. Recheck all first 121 intervals before changing defaults.
   - [x] Compare host frame limiting and VSync gate decisions with guest swaps and DXGI presentation gaps under the same time window.
   - [ ] Repeat the opt-in 60/60 trial across scene transitions. Check scanout intervals, GPU power and the first five fence waits before considering a default change.
   - [ ] Lock the camera pose for image checks and investigate 1925 vs 1847 draws at interval 2. Verify transition timing before enabling the shorter wait by default.

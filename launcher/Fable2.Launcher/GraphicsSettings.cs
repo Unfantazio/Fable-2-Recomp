@@ -13,6 +13,11 @@ public static class GraphicsSettings
     public static bool HasUploadOverlapOption(string directory) =>
         ContainsOption(Path.Combine(directory, "rexgpu-xenos.dll"), UploadOverlapKey);
 
+    public const string DirectDepthKey = "d3d12_load_depth_directly";
+
+    public static bool HasDirectDepthOption(string directory) =>
+        ContainsOption(Path.Combine(directory, "rexgpu-xenos.dll"), DirectDepthKey);
+
     public static bool HasFreshFramesOption(string directory) =>
         ContainsOption(Path.Combine(directory, "rexruntime.dll"), FreshFramesKey) &&
         ContainsOption(Path.Combine(directory, "rexgpu-xenos.dll"), FreshFramesKey);
@@ -55,7 +60,7 @@ public static class GraphicsSettings
         "resolution", "window_width", "window_height", "resolution_scale",
         "anisotropic_override", "swap_post_effect", "vsync", "fullscreen", "fullscreen_exclusive",
         "frame_limit", "guest_vblank_pacing", "host_frame_limit", AllowTearingKey, PrewarmKey, FreshFramesKey,
-        UploadOverlapKey,
+        UploadOverlapKey, DirectDepthKey,
         // The footer's Renderer picker: the game's gpu_plugin cvar -- "xenos"
         // (D3D12 on Windows, Vulkan on Linux) or "xenos-vulkan" (Vulkan). It
         // is an SDK cvar, not a GraphicsSettings value: CollectSettings()
@@ -66,7 +71,8 @@ public static class GraphicsSettings
     public static Dictionary<string, string> Create(string resolution, string scale,
         string anisotropic, string antiAliasing, string displayMode, bool vsync,
         string frameLimit = "0", string hostFrameLimit = "0", bool? preventTearing = null,
-        bool? prewarm = null, bool? freshFrames = null, bool? uploadOverlap = null)
+        bool? prewarm = null, bool? freshFrames = null, bool? uploadOverlap = null,
+        bool? directDepth = null)
     {
         (int width, int height) = resolution switch
         {
@@ -109,6 +115,8 @@ public static class GraphicsSettings
             settings[FreshFramesKey] = freshFrames.Value ? "true" : "false";
         if (uploadOverlap.HasValue)
             settings[UploadOverlapKey] = uploadOverlap.Value ? "true" : "false";
+        if (directDepth.HasValue)
+            settings[DirectDepthKey] = directDepth.Value ? "true" : "false";
         return settings;
     }
 }

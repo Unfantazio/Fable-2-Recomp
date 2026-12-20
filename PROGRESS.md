@@ -914,3 +914,65 @@ tests passed, including the split guards and restoration of SDK files.
 Screenshots showed no obvious missing geometry or textures. Camera poses
 varied. Scanout, tearing, image parity, long sessions, game logic and
 other hardware remain unverified. Only the isolated copy was run.
+
+## Direct scaled depth loads (2026-12-20)
+
+Compared himdo 5162170 with fork 7fdfaa0. Both pin ReXGlue bc85af4.
+In the previous release test, 22.53 ms of the 32.88 ms fourth interval
+were fence waits. The guest command thread waits for the preceding frame.
+GPU traces showed multiple costly passes. There was no single 32 ms copy.
+
+The existing 2x route resolves to scaled guest memory, untile-loads
+depth into a scratch buffer and copies that into a sampling texture.
+In the first six gameplay frames the trace recorded 21 resolves and
+17 scaled texture reloads per frame. Three were single-level tiled
+float depth loads, two at 1024x1024 and one at 1120x720 before scaling.
+The new opt-in shader writes these loads directly to R32_FLOAT, saving
+three buffer-to-texture copies (46,456,832 bytes per frame). It leaves
+the resolve, guest memory, sample selection and half-pixel fix in place.
+
+A local dual-path validation copied the direct and original outputs
+from the same input into separate readback ranges. Compared after fence
+completion, all 34,334,720 32-bit elements matched across nine captures.
+Seven contained nonzero data. Tested 1024x1024, 1120x720 and an empty
+1280x720 input at 2x. No validation readback is in the release build.
+
+In a separate GPU timestamp run, alternate frames of the same plugin
+used the SDK loader or new shader on UAV-capable textures. During the
+camera window (guest intervals 20–120), median time for the three loads
+was 0.452 ms (50 SDK samples) and 0.251 ms (51 direct samples). The p95
+was 0.456 and 0.264 ms. Median summed command-list spans were 7.59 and
+7.62 ms. The local saving did not establish a whole-frame speedup.
+
+Short AC tests used a copied save, warm cache, the same camera inputs,
+recorder level 2, both caps at 60, GPU frame sync and VSync on, tearing
+disallowed. Existing 1120x720 at 2x gives 2240x1440 internal, 2x MSAA,
+2560x1440 output. Both release runs used identical binaries with upload
+overlap and fresh-frame pacing enabled. The older upstream GPU control
+had probes, different presentation and 1925 draws in interval 2 instead
+of 1847. Use the release pair for comparison. Count all 121 guest
+intervals starting with the 1599-draw frame, including the first hitch.
+
+| Path | Fence in 2nd (ms) | 4th (ms) | First six (ms) | Total (ms) | >25 ms | >33.33 ms | Peak °C / W |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Prior upstream GPU control | 17.56 | 34.61 | 268.27 | 2245.99 | 9 | 5 | 72.16 / 123.31 |
+| Direct depth off | 31.01 | 38.73 | 209.12 | 2125.46 | 4 | 4 | 73.84 / 110.83 |
+| Direct depth on | 31.10 | 17.20 | 185.95 | 2132.73 | 5 | 3 | 73.53 / 110.24 |
+
+The fourth frame's fence fell from 26.41 to 5.18 ms in this pair.
+The second frame's wait remained around 31 ms. The first frame still
+took 61.01 ms, including 33.49 ms preparing textures on the CPU.
+In the enabled run, intervals 8 and 9 took 29.69 and 33.20 ms including
+23.33 and 19.91 ms idle waiting for guest work. The camera window
+averaged 60.02 guest swaps/s off and 60.00 on. The 75 °C cutoff was
+not reached. One pair with variable clocks cannot attribute the fourth
+frame change or the idle gaps to the shader. No overall hitch, scanout
+or heat reduction established. Leave this option off by default.
+
+Release and launcher builds passed with warnings. Launcher configuration
+tests and 20 targeted tests passed, including FXC, overlay restoration
+and address comparisons against the pinned SDK. Both game logs showed
+the same two missing update-device errors. No obvious missing textures
+in the previews. Other hardware, full scene parity, game logic and
+sustained physical display timing remain untested. The installed game
+was unchanged.

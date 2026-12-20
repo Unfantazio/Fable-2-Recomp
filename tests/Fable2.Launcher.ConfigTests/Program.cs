@@ -77,6 +77,25 @@ try
                 saved["frame_limit"] == "60" && saved["host_frame_limit"] == "60", "60/60 sync changed");
     }
     string plugin = Path.Combine(testDirectory, "rexgpu-xenos.dll");
+    Require(!windowed.ContainsKey(GraphicsSettings.DirectDepthKey), "unexpected depth option");
+    Require(!GraphicsSettings.HasDirectDepthOption(testDirectory), "old plugin accepted for direct depth");
+    File.WriteAllText(plugin, "d3d12_load_depth_directly_extra\0");
+    Require(!GraphicsSettings.HasDirectDepthOption(testDirectory), "partial depth match accepted");
+    File.WriteAllText(plugin, new string('x', 65530) + "d3d12_load_depth_directly\0");
+    Require(GraphicsSettings.HasDirectDepthOption(testDirectory), "split depth name missed");
+    foreach (bool enabled in new[] { true, false })
+    {
+        var options = GraphicsSettings.Create("1440p", "2", "5", "none", "borderless", true,
+                                              "60", "60", true, true, true, true, enabled);
+        LauncherConfigFile.WriteValues(configPath, options, GraphicsSettings.ManagedKeys);
+        var saved = LauncherConfigFile.ReadValues(configPath);
+        Require(saved[GraphicsSettings.DirectDepthKey] == (enabled ? "true" : "false"), "depth flag lost");
+        Require(saved[GraphicsSettings.UploadOverlapKey] == "true" && saved["resolution_scale"] == "2" &&
+                saved["frame_limit"] == "60" && saved["host_frame_limit"] == "60", "depth changed graphics settings");
+        LauncherConfigFile.WriteValues(configPath, windowed, GraphicsSettings.ManagedKeys);
+        Require(LauncherConfigFile.ReadValues(configPath)[GraphicsSettings.DirectDepthKey] ==
+                saved[GraphicsSettings.DirectDepthKey], "old plugin changed depth flag");
+    }
     Require(!windowed.ContainsKey(GraphicsSettings.UploadOverlapKey), "unexpected texture setting");
     Require(!GraphicsSettings.HasUploadOverlapOption(testDirectory), "old plugin accepted for overlap");
     File.WriteAllText(plugin, "d3d12_overlap_texture_uploads_extra\0");
